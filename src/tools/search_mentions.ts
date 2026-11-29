@@ -13,6 +13,8 @@ const MAX_API_LIMIT = 1000;
 
 type Filters = Omit<SearchMentionsArgs, "alert_id" | "limit" | "next_page">;
 
+type Mention = MentionsResponse["mentions"][number];
+
 const PageSchema = z.object({
   query: z.string(),
   offset: z.number().int().min(0).optional(),
@@ -87,14 +89,30 @@ function encodePage(page: Page): string {
   return Buffer.from(JSON.stringify(page)).toString("base64url");
 }
 
-function compactMention(mention: MentionsResponse["mentions"][number]) {
+function permalink(mention: Mention): string | undefined {
+  const tweetId = mention.metadata?.twitter?.id_str?.match(/^\d+$/);
+  if (tweetId) {
+    return `https://x.com/i/status/${tweetId[0]}`;
+  }
+  const post = mention.unique_id?.match(/^facebook:(\d+_\d+)$/);
+  if (post) {
+    return `https://www.facebook.com/${post[1]}`;
+  }
+  const comment = mention.unique_id?.match(/^facebook:comment\/(\d+)_(\d+)$/);
+  if (comment) {
+    return `https://www.facebook.com/${comment[1]}?comment_id=${comment[2]}`;
+  }
+  return undefined;
+}
+
+function compactMention(mention: Mention) {
   return {
     id: mention.id,
     published_at: mention.published_at || undefined,
     source: mention.source_type || undefined,
     title: mention.title || undefined,
     text: mention.description || undefined,
-    url: mention.original_url || undefined,
+    url: mention.original_url || permalink(mention),
     tone: mention.tone ?? undefined,
     reach: mention.direct_reach ?? mention.domain_reach ?? undefined,
     author: mention.author_influence?.name || undefined,
