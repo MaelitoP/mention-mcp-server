@@ -357,6 +357,12 @@ export const MentionsResponseSchema = z.object({
       title: z.string().nullish(),
       description: z.string().nullish(),
       original_url: z.string().nullish(),
+      // Read only to build a link, so a shape other than the one observed must not fail the page.
+      unique_id: z.string().nullish().catch(undefined),
+      metadata: z
+        .object({ twitter: z.object({ id_str: z.string().nullish() }).nullish() })
+        .nullish()
+        .catch(undefined),
       tone: z.number().nullish(),
       direct_reach: z.number().nullish(),
       domain_reach: z.number().nullish(),

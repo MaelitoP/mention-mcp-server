@@ -717,11 +717,25 @@ describe("MCP server", () => {
       published_at: "2026-11-24T06:00:00.0+00:00",
       tone: -1,
       direct_reach: 30,
+      metadata: { twitter: { id_str: "1234567891", user: { id_str: "42" } } },
+    };
+    const facebookPostMention = {
+      id: "5005",
+      published_at: "2026-11-24T05:00:00.0+00:00",
+      source_type: "facebook",
+      unique_id: "facebook:100000000000001_200000000000002",
+      tone: 0,
+      direct_reach: 900,
+    };
+    const facebookCommentMention = {
+      ...facebookPostMention,
+      id: "5006",
+      unique_id: "facebook:comment/200000000000002_300000000000003",
     };
 
     const pageOf = (result: Awaited<ReturnType<typeof callTool>>) =>
       JSON.parse((result.content as { text: string }[]).at(-1)?.text ?? "") as {
-        mentions: { id: string }[];
+        mentions: { id: string; url?: string }[];
         next_page?: string;
       };
 
@@ -812,6 +826,7 @@ describe("MCP server", () => {
                   id: "5002",
                   published_at: "2026-11-24T08:00:00.0+00:00",
                   source: "twitter",
+                  url: "https://x.com/i/status/1234567890",
                   tone: 0,
                   reach: 1500,
                   country: "US",
@@ -828,6 +843,7 @@ describe("MCP server", () => {
                   id: "5004",
                   published_at: "2026-11-24T06:00:00.0+00:00",
                   source: "twitter",
+                  url: "https://x.com/i/status/1234567891",
                   tone: -1,
                   reach: 30,
                   country: "US",
@@ -837,6 +853,40 @@ describe("MCP server", () => {
           },
         ],
       });
+    });
+
+    it.each([
+      {
+        name: "a Facebook post",
+        mention: facebookPostMention,
+        url: "https://www.facebook.com/100000000000001_200000000000002",
+      },
+      {
+        name: "a Facebook comment",
+        mention: facebookCommentMention,
+        url: "https://www.facebook.com/200000000000002?comment_id=300000000000003",
+      },
+      {
+        name: "a Facebook post whose metadata is an empty list",
+        mention: { ...facebookPostMention, metadata: [] },
+        url: "https://www.facebook.com/100000000000001_200000000000002",
+      },
+      {
+        name: "a tweet that has an original_url",
+        mention: { ...tweetMention, original_url: "https://x.example.com/status/1" },
+        url: "https://x.example.com/status/1",
+      },
+      {
+        name: "a tweet whose id is not a number",
+        mention: { ...tweetMention, metadata: { twitter: { id_str: "abc" } } },
+        url: undefined,
+      },
+    ])("should set the url of $name", async ({ mention, url }) => {
+      mockApiClient.makeRequest.mockResolvedValue({ mentions: [mention] });
+
+      const result = await callTool("search_mentions", { alert_id: "alert-1" });
+
+      expect(pageOf(result).mentions.map((m) => m.url)).toEqual([url]);
     });
 
     it("should say when the plan has no search access", async () => {

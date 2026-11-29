@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `search_mentions` takes a `tag` filter: the name of a tag listed in a mention's `tags`
 - `get_alert_stats` takes `tones_per_interval_stats`: `true` replaces `tones_total` with `tones_per_interval`, the number of negative, neutral and positive mentions in each interval
+- `search_mentions` gives tweets and Facebook posts and comments a `url`, built from the ids the API returns since it gives them no original URL: `https://x.com/i/status/<tweet id>` for a tweet, `https://www.facebook.com/<page id>_<post id>` for a Facebook post and `https://www.facebook.com/<post id>?comment_id=<comment id>` for a comment
 
 ### Changed
 - **Breaking:** `fetch_mentions` is renamed `search_mentions` and returns compact JSON instead of the raw API payload: `id`, `published_at`, `source`, `title`, `text`, `url`, `tone`, `reach`, `author`, `country`, `tags` and `children` per mention, leaving out fields that are missing, empty or zero, so a page of 20 mentions takes under 3k tokens instead of up to about 22k
