@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { registerBuildBooleanQueryPrompt } from "./build-boolean-query.js";
+import { registerWeeklyBrandReportPrompt } from "./weekly-brand-report.js";
 
 export function registerPrompts(server: McpServer) {
-  registerBuildBooleanQueryPrompt(server);
+  registerWeeklyBrandReportPrompt(server);
 }
