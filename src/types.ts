@@ -15,6 +15,19 @@ export const AccountResponseSchema = z.object({
   }),
 });
 
+export const AccountDetailsResponseSchema = z.object({
+  account: z.object({
+    id: z.string(),
+    subscription: z.object({
+      advanced_query_access: z.boolean(),
+      statistics_access: z.boolean().nullish(),
+      search_access: z.boolean().nullish(),
+      max_alerts: z.number().nullish(),
+    }),
+    groups: z.array(GroupSchema.extend({ number_of_alerts: z.number().nullish() })).nullish(),
+  }),
+});
+
 export const LanguageSchema = z.record(
   z.object({
     name: z.string(),
@@ -128,12 +141,12 @@ export const CreateBasicAlertArgsSchema = z.object({
     .array(z.string())
     .max(5)
     .describe(
-      "Language codes to monitor. Use get_app_data tool to see which language code are supported. Ask the user which language he would like to monitor. On advanced alert, it only applies to monitored pages and reviews pages. For keywords monitoring you should use the 'lang' operator in the query string."
+      "Language codes to monitor, from get_account's languages. Ask the user which language he would like to monitor. On advanced alert, it only applies to monitored pages and reviews pages. For keywords monitoring you should use the 'lang' operator in the query string."
     ),
   sources: z
     .array(z.string())
     .describe(
-      "Sources to monitor. List availabled sources using get_app_data tool. Ask the user to know which source they want to monitor."
+      "Sources to monitor, from get_account's sources. Ask the user to know which source they want to monitor."
     ),
 
   blocked_sites: z
@@ -168,12 +181,12 @@ export const CreateAdvancedAlertArgsSchema = z.object({
     .array(z.string())
     .max(5)
     .describe(
-      "Language codes to monitor. Use get_app_data tool to see which language code are supported. Ask the user which language he would like to monitor. On advanced alert, it only applies to monitored pages and reviews pages. For keywords monitoring you should use the 'lang' selector in the query string."
+      "Language codes to monitor, from get_account's languages. Ask the user which language he would like to monitor. On advanced alert, it only applies to monitored pages and reviews pages. For keywords monitoring you should use the 'lang' selector in the query string."
     ),
   sources: z
     .array(z.string())
     .describe(
-      "Sources to monitor. List availabled sources using get_app_data tool. Ask the user to know which source they want to monitor."
+      "Sources to monitor, from get_account's sources. Ask the user to know which source they want to monitor."
     ),
   blocked_sites: z
     .array(z.string())
@@ -223,7 +236,7 @@ export const UpdateAlertArgsSchema = z.object({
   sources: z
     .array(z.string())
     .optional()
-    .describe("Sources to monitor. List available sources using get_app_data tool."),
+    .describe("Sources to monitor, from get_account's sources."),
   blocked_sites: z.array(z.string()).optional().describe("Domains to exclude from monitoring"),
 });
 

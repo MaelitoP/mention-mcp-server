@@ -37,7 +37,6 @@ function errorResult(text: string | RegExp) {
 describe("MCP server", () => {
   let client: Client;
   let mockApiClient: {
-    getAccountInfo: Mock<MentionAPIClient["getAccountInfo"]>;
     getAccountId: Mock<MentionAPIClient["getAccountId"]>;
     makeRequest: Mock<MentionAPIClient["makeRequest"]>;
   };
@@ -47,7 +46,6 @@ describe("MCP server", () => {
 
   beforeEach(async () => {
     mockApiClient = {
-      getAccountInfo: vi.fn(),
       getAccountId: vi.fn(async () => "test-account"),
       makeRequest: vi.fn(),
     };
@@ -68,7 +66,7 @@ describe("MCP server", () => {
   });
 
   it("should return server instructions at initialisation", () => {
-    expect(client.getInstructions()).toContain("Call get_account_info first.");
+    expect(client.getInstructions()).toContain("Call get_account first.");
   });
 
   describe("tools/list", () => {
@@ -76,8 +74,7 @@ describe("MCP server", () => {
       const { tools } = await client.listTools();
 
       expect(tools.map((t) => t.name)).toEqual([
-        "get_account_info",
-        "get_app_data",
+        "get_account",
         "list_alerts",
         "get_alert",
         "create_basic_alert",
@@ -101,8 +98,7 @@ describe("MCP server", () => {
       });
 
       expect(Object.fromEntries(tools.map((t) => [t.name, [t.title, t.annotations]]))).toEqual({
-        get_account_info: ["Get Account Info", read],
-        get_app_data: ["Get Languages, Countries and Sources", read],
+        get_account: ["Get Account", read],
         list_alerts: ["List Alerts", read],
         get_alert: ["Get Alert", read],
         create_basic_alert: ["Create Basic Alert", write(false, false)],
@@ -193,6 +189,7 @@ describe("MCP server", () => {
       const registered = new Set(tools.map((t) => t.name));
       const instructions = readOnlyClient.getInstructions();
 
+      expect(instructions).toContain("get_account");
       expect(instructions).toContain("list_alerts");
       for (const { name } of allTools.filter((t) => !registered.has(t.name))) {
         expect(instructions).not.toContain(name);
@@ -215,7 +212,7 @@ describe("MCP server", () => {
         "fetch",
         vi
           .fn<typeof fetch>()
-          .mockResolvedValue(
+          .mockImplementation(async () =>
             Response.json({ error: { code: 400, message: "Invalid alert" } }, { status: 400 })
           )
       );
@@ -232,7 +229,7 @@ describe("MCP server", () => {
       const realClient = await connect(apiClient);
       onTestFinished(() => realClient.close());
 
-      const result = await realClient.callTool({ name: "get_account_info", arguments: {} });
+      const result = await realClient.callTool({ name: "get_account", arguments: {} });
 
       expect(result).toEqual(errorResult(/Mention API Error \(HTTP 400\): Invalid alert$/));
     });
@@ -244,73 +241,94 @@ describe("MCP server", () => {
     });
   });
 
-  describe("get_account_info", () => {
-    it("should return formatted account info", async () => {
-      mockApiClient.getAccountInfo.mockResolvedValue({
-        account: {
-          id: "test-account",
-          subscription: { advanced_query_access: true },
-          groups: [{ id: "group1", name: "Test Group" }],
-        },
-      });
+  describe("get_account", () => {
+    function mockResponses(responses: Record<string, unknown>) {
+      mockApiClient.makeRequest.mockImplementation(async (endpoint) => responses[endpoint]);
+    }
 
-      const result = await callTool("get_account_info", {});
-
-      expect(result).toEqual(
-        textResult(
-          JSON.stringify(
-            {
-              accountId: "test-account",
-              canCreateAdvancedAlert: true,
-              groups: [{ id: "group1", name: "Test Group" }],
+    it("should return the groups, plan and visible codes as compact JSON", async () => {
+      mockResponses({
+        "/accounts/me": {
+          account: {
+            id: "account-1",
+            name: "Jane Doe",
+            subscription: {
+              advanced_query_access: true,
+              statistics_access: true,
+              search_access: false,
+              max_alerts: 20,
+              plan_name: "Example plan",
             },
-            null,
-            2
-          )
+            groups: [
+              { id: "1000001", name: "Example Brand", number_of_alerts: 3, permissions: {} },
+              { id: "1000002", name: "Example Agency", number_of_alerts: 0 },
+              { id: "1000003", name: "Example Shop", number_of_alerts: null },
+            ],
+          },
+        },
+        "/app/data": {
+          alert_languages: {
+            en: { code: "en", name: "English", order: 1 },
+            fr: { code: "fr", name: "French", order: 0 },
+          },
+          alert_countries: { FR: "France", GB: "United Kingdom" },
+          alert_sources: {
+            web: { code: "web", name: "Web", hidden: false, icons: {} },
+            twitter: { code: "twitter", name: "X (Twitter)", hidden: false },
+            demo: { code: "demo", name: "alert.source_group.demo", hidden: true },
+          },
+          alert_colors: ["#05e363"],
+        },
+      });
+
+      const result = await callTool("get_account", {});
+
+      expect(result).toEqual(
+        textResult(
+          JSON.stringify({
+            account_id: "account-1",
+            groups: [
+              { id: "1000001", name: "Example Brand", alert_count: 3 },
+              { id: "1000002", name: "Example Agency", alert_count: 0 },
+              { id: "1000003", name: "Example Shop" },
+            ],
+            advanced_query_access: true,
+            statistics_access: true,
+            search_access: false,
+            max_alerts: 20,
+            languages: { en: "English", fr: "French" },
+            sources: { web: "Web", twitter: "X (Twitter)" },
+            countries: ["FR", "GB"],
+          })
         )
       );
     });
 
-    it("should handle missing groups", async () => {
-      mockApiClient.getAccountInfo.mockResolvedValue({
-        account: {
-          id: "test-account",
-          subscription: { advanced_query_access: false },
+    it("should leave out fields that are missing or empty", async () => {
+      mockResponses({
+        "/accounts/me": {
+          account: {
+            id: "account-1",
+            subscription: {
+              advanced_query_access: false,
+              statistics_access: null,
+              search_access: null,
+              max_alerts: null,
+            },
+            groups: [],
+          },
+        },
+        "/app/data": {
+          alert_languages: {},
+          alert_countries: {},
+          alert_sources: { demo: { name: "alert.source_group.demo", hidden: true } },
         },
       });
 
-      const result = await callTool("get_account_info", {});
+      const result = await callTool("get_account", {});
 
       expect(result).toEqual(
-        textResult(
-          JSON.stringify(
-            { accountId: "test-account", canCreateAdvancedAlert: false, groups: [] },
-            null,
-            2
-          )
-        )
-      );
-    });
-  });
-
-  describe("get_app_data", () => {
-    it("should return language and country codes and the visible sources", async () => {
-      mockApiClient.makeRequest.mockResolvedValue({
-        alert_languages: { en: { name: "English" } },
-        alert_countries: { FR: "France" },
-        alert_sources: {
-          web: { name: "Web", hidden: false },
-          secret: { name: "Secret", hidden: true },
-        },
-      });
-
-      const result = await callTool("get_app_data", {});
-
-      expect(mockApiClient.makeRequest).toHaveBeenCalledWith("/app/data");
-      expect(result).toEqual(
-        textResult(
-          JSON.stringify({ languages: ["en"], countries: ["FR"], sources: ["web"] }, null, 2)
-        )
+        textResult(JSON.stringify({ account_id: "account-1", advanced_query_access: false }))
       );
     });
   });
