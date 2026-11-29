@@ -86,7 +86,7 @@ describe("MCP server", () => {
         "pause_alert",
         "unpause_alert",
         "search_mentions",
-        "fetch_alert_stats",
+        "get_alert_stats",
       ]);
     });
 
@@ -111,7 +111,7 @@ describe("MCP server", () => {
         pause_alert: ["Pause Alert", write(false, true)],
         unpause_alert: ["Unpause Alert", write(false, true)],
         search_mentions: ["Search Mentions", read],
-        fetch_alert_stats: ["Fetch Alert Stats", read],
+        get_alert_stats: ["Get Alert Stats", read],
       });
     });
 
@@ -150,16 +150,13 @@ describe("MCP server", () => {
       }
     });
 
-    it("should require from, to and interval on fetch_alert_stats and not expose important", async () => {
+    it("should require only alerts and interval on get_alert_stats and not expose important", async () => {
       const { tools } = await client.listTools();
-      const fetchAlertStats = tools.find((t) => t.name === "fetch_alert_stats");
+      const getAlertStats = tools.find((t) => t.name === "get_alert_stats");
 
-      expect(fetchAlertStats?.inputSchema).toHaveProperty(
-        "required",
-        expect.arrayContaining(["from", "to", "interval"])
-      );
-      expect(fetchAlertStats?.inputSchema).toHaveProperty("properties.to.pattern");
-      expect(fetchAlertStats?.inputSchema).not.toHaveProperty("properties.important");
+      expect(getAlertStats?.inputSchema).toHaveProperty("required", ["alerts", "interval"]);
+      expect(getAlertStats?.inputSchema).toHaveProperty("properties.to.pattern");
+      expect(getAlertStats?.inputSchema).not.toHaveProperty("properties.important");
     });
 
     it("should list both query field kinds on update_alert", async () => {
@@ -869,7 +866,7 @@ describe("MCP server", () => {
     });
   });
 
-  describe("fetch_alert_stats", () => {
+  describe("get_alert_stats", () => {
     const range = {
       from: "2024-01-01T00:00:00.0",
       to: "2024-01-31T23:59:59.0",
@@ -899,12 +896,12 @@ describe("MCP server", () => {
       };
       mockApiClient.makeRequest.mockResolvedValue(mockResponse);
 
-      const result = await callTool("fetch_alert_stats", { alerts: ["alert-123"], ...range });
+      const result = await callTool("get_alert_stats", { alerts: ["alert-123"], ...range });
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
         `/accounts/test-account/stats?alerts%5B%5D=alert-123&${rangeQuery}`
       );
-      expect(result).toEqual(textResult(JSON.stringify(mockResponse, null, 2)));
+      expect(result).toEqual(textResult(JSON.stringify(mockResponse)));
     });
 
     it("should fetch stats for multiple alerts with complex filters", async () => {
@@ -916,7 +913,7 @@ describe("MCP server", () => {
       };
       mockApiClient.makeRequest.mockResolvedValue(mockResponse);
 
-      const result = await callTool("fetch_alert_stats", {
+      const result = await callTool("get_alert_stats", {
         alerts: ["alert-456", "alert-789"],
         ...range,
         timezone: "Europe/Berlin",
@@ -932,17 +929,22 @@ describe("MCP server", () => {
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
         `/accounts/test-account/stats?alerts%5B%5D=alert-456&alerts%5B%5D=alert-789&${rangeQuery}&timezone=Europe%2FBerlin&week_day_stats=true&influencers=true&tones%5B%5D=-1&tones%5B%5D=0&tones%5B%5D=1&languages%5B%5D=en&languages%5B%5D=fr&sources%5B%5D=twitter&sources%5B%5D=web&countries%5B%5D=US&countries%5B%5D=FR&country_stats=15`
       );
-      expect(result).toEqual(textResult(JSON.stringify(mockResponse, null, 2)));
+      expect(result).toEqual(textResult(JSON.stringify(mockResponse)));
     });
 
     it.each([
       { extra: { country_stats: true }, suffix: "country_stats=10" },
       { extra: { country_stats: false }, suffix: "country_stats=0" },
+      { extra: { tones_per_interval_stats: true }, suffix: "tones_per_interval_stats=true" },
+      {
+        extra: { week_day_stats: false, week_day_by_hour_stats: true },
+        suffix: "week_day_stats=false&week_day_by_hour_stats=true",
+      },
       { extra: { "author_influence.score": "50:100" }, suffix: "author_influence.score=50%3A100" },
     ])("should send $extra as $suffix", async ({ extra, suffix }) => {
       mockApiClient.makeRequest.mockResolvedValue({});
 
-      await callTool("fetch_alert_stats", { alerts: ["alert-123"], ...range, ...extra });
+      await callTool("get_alert_stats", { alerts: ["alert-123"], ...range, ...extra });
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
         `/accounts/test-account/stats?alerts%5B%5D=alert-123&${rangeQuery}&${suffix}`
@@ -956,7 +958,7 @@ describe("MCP server", () => {
     ])("should send %j as from %j and as to %j", async (input, from, to) => {
       mockApiClient.makeRequest.mockResolvedValue({});
 
-      await callTool("fetch_alert_stats", {
+      await callTool("get_alert_stats", {
         alerts: ["alert-123"],
         from: input,
         to: input,
@@ -969,7 +971,7 @@ describe("MCP server", () => {
     });
 
     it("should reject a date-time with an offset", async () => {
-      const result = await callTool("fetch_alert_stats", {
+      const result = await callTool("get_alert_stats", {
         alerts: ["alert-123"],
         ...range,
         from: "2026-11-01T00:00:00+01:00",
@@ -979,15 +981,55 @@ describe("MCP server", () => {
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
 
-    it.each(["from", "to", "interval"])("should reject a call without %s", async (missing) => {
-      const result = await callTool("fetch_alert_stats", {
+    it("should reject a call without interval", async () => {
+      const result = await callTool("get_alert_stats", { alerts: ["alert-123"] });
+
+      expect(result).toEqual(errorResult(/Required at interval$/));
+      expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { args: {}, from: "2026-11-19", to: "2026-11-25", extraQuery: [] },
+      {
+        args: { timezone: "Europe/Berlin" },
+        from: "2026-11-20",
+        to: "2026-11-26",
+        extraQuery: [["timezone", "Europe/Berlin"]],
+      },
+      { args: { from: "2026-11-01" }, from: "2026-11-01", to: "2026-11-25", extraQuery: [] },
+      { args: { to: "2026-12-03" }, from: "2026-11-27", to: "2026-12-03", extraQuery: [] },
+    ])("should default a missing from or to with $args", async ({ args, from, to, extraQuery }) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      vi.setSystemTime(new Date("2026-11-25T23:30:00.000Z"));
+      mockApiClient.makeRequest.mockResolvedValue({});
+
+      await callTool("get_alert_stats", { alerts: ["alert-123"], interval: "P1D", ...args });
+
+      expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
+        `/accounts/test-account/stats?alerts%5B%5D=alert-123&${new URLSearchParams([
+          ["from", `${from}T00:00:00.0`],
+          ["to", `${to}T23:59:59.0`],
+          ["interval", "P1D"],
+          ...extraQuery,
+        ])}`
+      );
+    });
+
+    it("should reject week_day_stats with week_day_by_hour_stats", async () => {
+      const result = await callTool("get_alert_stats", {
         alerts: ["alert-123"],
         ...range,
-        [missing]: undefined,
+        week_day_stats: true,
+        week_day_by_hour_stats: true,
       });
 
-      expect(result).toEqual(errorResult(new RegExp(`Required at ${missing}$`)));
-      expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
+      expect(result).toEqual(
+        errorResult("week_day_stats cannot be combined with week_day_by_hour_stats")
+      );
+      expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
     });
   });
 

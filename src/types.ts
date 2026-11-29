@@ -333,22 +333,26 @@ function statsDateTime(timeIfDateOnly: "00:00:00" | "23:59:59") {
     .transform((value) => `${value.slice(0, 10)}T${value.slice(11, 19) || timeIfDateOnly}.0`);
 }
 
-export const FetchAlertStatsArgsSchema = z.object({
+export const GetAlertStatsArgsSchema = z.object({
   alerts: z
     .array(z.string())
     .min(1)
     .describe("One or more alert IDs to fetch statistics for (required)"),
-  from: statsDateTime("00:00:00").describe(
-    "First day to include, in timezone, e.g. 2026-11-01. Any time of day, fractional seconds or trailing Z is ignored."
-  ),
-  to: statsDateTime("23:59:59").describe(
-    "Last day to include, in timezone, e.g. 2026-11-30 to end on 30 November, not 2026-12-01. Any time of day, fractional seconds or trailing Z is ignored."
-  ),
+  from: statsDateTime("00:00:00")
+    .optional()
+    .describe(
+      "First day to include, in timezone, e.g. 2026-11-01. Defaults to 6 days before to, so the range is 7 days. Any time of day, fractional seconds or trailing Z is ignored."
+    ),
+  to: statsDateTime("23:59:59")
+    .optional()
+    .describe(
+      "Last day to include, in timezone, e.g. 2026-11-30 to end on 30 November, not 2026-12-01. Defaults to today in timezone. Any time of day, fractional seconds or trailing Z is ignored."
+    ),
   timezone: z
     .string()
     .optional()
     .describe(
-      "Timezone in which from and to are read and buckets start, e.g. 'Europe/Berlin'. Defaults to UTC."
+      "Timezone of from, to and today, in which buckets also start, e.g. 'Europe/Berlin'. Defaults to UTC."
     ),
   interval: z
     .enum(["P1D", "P1W", "P1M"])
@@ -373,20 +377,39 @@ export const FetchAlertStatsArgsSchema = z.object({
   week_day_stats: z
     .boolean()
     .optional()
-    .describe("Group stats by week day (cannot be combined with week_day_by_hour_stats)"),
+    .describe(
+      "true adds week_days_total: the mentions on each weekday of the range, from 1 (Monday) to 7 (Sunday). Cannot be combined with week_day_by_hour_stats."
+    ),
   week_day_by_hour_stats: z
     .boolean()
     .optional()
-    .describe("Group stats by hour per weekday (cannot be combined with week_day_stats)"),
+    .describe(
+      "true adds week_days_total with 24 hourly counts for each weekday, from 1 (Monday) to 7 (Sunday). Cannot be combined with week_day_stats."
+    ),
   country_stats: z
     .union([z.boolean(), z.number().int().min(0).max(100)])
     .optional()
-    .describe("Return top N countries"),
-  influencers: z.boolean().optional().describe("Include top 10 influencers per alert"),
+    .describe(
+      "Number of top countries to add as countries_total and country_states_total (mentions per country, and per region within it); true means 10, false 0"
+    ),
+  influencers: z
+    .boolean()
+    .optional()
+    .describe(
+      "true adds influencers: the top 10 web and Twitter authors of each alert, with their score"
+    ),
+  tones_per_interval_stats: z
+    .boolean()
+    .optional()
+    .describe(
+      "true replaces tones_total with tones_per_interval: the mentions per tone (-1 negative, 0 neutral, 1 positive) in each interval"
+    ),
   reach_per_interval_stats: z
     .boolean()
     .optional()
-    .describe("Include direct, cumulative, and domain reach per interval"),
+    .describe(
+      "true adds direct_reach_per_interval, cumulative_reach_per_interval and domain_reach_per_interval: the sum, max and average reach of the mentions in each interval"
+    ),
   "author_influence.score": z
     .string()
     .regex(/^(\d+)?:(\d+)?$/)
@@ -408,4 +431,4 @@ export type UnpauseAlertArgs = z.infer<typeof UnpauseAlertArgsSchema>;
 export type BuildBooleanQueryPromptArgs = z.infer<typeof BuildBooleanQueryPromptArgsSchema>;
 export type SearchMentionsArgs = z.infer<typeof SearchMentionsArgsSchema>;
 export type MentionsResponse = z.infer<typeof MentionsResponseSchema>;
-export type FetchAlertStatsArgs = z.infer<typeof FetchAlertStatsArgsSchema>;
+export type GetAlertStatsArgs = z.infer<typeof GetAlertStatsArgsSchema>;
