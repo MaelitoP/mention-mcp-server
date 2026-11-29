@@ -47,12 +47,50 @@ export const ListAlertsArgsSchema = z.object({
     .max(100)
     .optional()
     .describe("Maximum number of alerts to return (1-100)"),
-  cursor: z.string().optional().describe("Pagination cursor for retrieving next page"),
+  cursor: z
+    .string()
+    .optional()
+    .describe("The cursor of a previous list_alerts result, to get the following page"),
 });
 
 export const GetAlertArgsSchema = z.object({
   alert_id: z.string().describe("The alert ID to retrieve"),
 });
+
+const AlertSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string().nullish(),
+  color: z.string().nullish(),
+  group_id: z.string().nullish(),
+  paused: z.boolean().nullish(),
+  query: z.object({
+    type: z.string(),
+    included_keywords: z.array(z.string()).nullish(),
+    required_keywords: z.array(z.string()).nullish(),
+    excluded_keywords: z.array(z.string()).nullish(),
+    // The API encodes an empty object as [], as it does for stats.
+    monitored_website: z.preprocess(
+      (value) => (Array.isArray(value) && value.length === 0 ? null : value),
+      z.object({ domain: z.string(), block_self: z.boolean().nullish() }).nullish()
+    ),
+    query_string: z.string().nullish(),
+  }),
+  languages: z.array(z.string()).nullish(),
+  countries: z.array(z.string()).nullish(),
+  sources: z.array(z.string()).nullish(),
+  blocked_sites: z.array(z.string()).nullish(),
+  quota_used: z.number().nullish(),
+});
+
+export const AlertsResponseSchema = z.object({
+  alerts: z.array(AlertSchema),
+  _links: z
+    .object({ more: z.object({ params: z.object({ cursor: z.string() }) }).nullish() })
+    .nullish(),
+});
+
+export const AlertResponseSchema = z.object({ alert: AlertSchema });
 
 export const CreateBasicAlertArgsSchema = z.object({
   group_id: z.string().describe("Group ID to which the alert should be associated"),
@@ -423,6 +461,7 @@ export type AccountResponse = z.infer<typeof AccountResponseSchema>;
 export type AppDataResponse = z.infer<typeof AppDataResponseSchema>;
 export type ListAlertsArgs = z.infer<typeof ListAlertsArgsSchema>;
 export type GetAlertArgs = z.infer<typeof GetAlertArgsSchema>;
+export type Alert = z.infer<typeof AlertSchema>;
 export type CreateBasicAlertArgs = z.infer<typeof CreateBasicAlertArgsSchema>;
 export type CreateAdvancedAlertArgs = z.infer<typeof CreateAdvancedAlertArgsSchema>;
 export type UpdateAlertArgs = z.infer<typeof UpdateAlertArgsSchema>;

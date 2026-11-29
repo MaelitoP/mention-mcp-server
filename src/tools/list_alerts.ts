@@ -1,14 +1,50 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { MentionAPIClient } from "../api-client.js";
 import { logInfo } from "../logger.js";
-import { ListAlertsArgsSchema } from "../types.js";
+import { type Alert, AlertsResponseSchema, ListAlertsArgsSchema } from "../types.js";
+
+const MAX_QUERY_SUMMARY_LENGTH = 100;
+
+function keywordClause(label: string, words: string[] | null | undefined) {
+  return words?.length ? `${label}: ${words.join(", ")}` : undefined;
+}
+
+function querySummary(query: Alert["query"]) {
+  const full =
+    query.query_string ||
+    [
+      keywordClause("included", query.included_keywords),
+      keywordClause("required", query.required_keywords),
+      keywordClause("excluded", query.excluded_keywords),
+    ]
+      .filter((clause) => clause !== undefined)
+      .join("; ");
+  const chars = Array.from(full.replace(/\s+/g, " ").trim());
+  if (chars.length <= MAX_QUERY_SUMMARY_LENGTH) {
+    return chars.join("") || undefined;
+  }
+  return `${chars.slice(0, MAX_QUERY_SUMMARY_LENGTH - 1).join("")}…`;
+}
+
+function compactAlert(alert: Alert) {
+  return {
+    id: alert.id,
+    name: alert.name,
+    group_id: alert.group_id || undefined,
+    paused: alert.paused || undefined,
+    query: querySummary(alert.query),
+    sources: alert.sources?.length ? alert.sources : undefined,
+    languages: alert.languages?.length ? alert.languages : undefined,
+    quota_used: alert.quota_used || undefined,
+  };
+}
 
 export function registerListAlertsTool(server: McpServer, apiClient: MentionAPIClient) {
   server.registerTool(
     "list_alerts",
     {
       title: "List Alerts",
-      description: "List all monitoring alerts for the current account with pagination support.",
+      description: `List the account's alerts. Each alert has id, name, group_id, paused, query, sources, languages and quota_used; a field that is missing, empty, false or zero is left out. query is a one-line summary cut at ${MAX_QUERY_SUMMARY_LENGTH} characters: an advanced alert's query string, or a basic alert's included, required and excluded keywords. get_alert returns an alert's untruncated query and its settings. When the result has a cursor, more alerts remain: pass it back as cursor, with the same limit if one was given, to get the following page.`,
       inputSchema: ListAlertsArgsSchema.shape,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
@@ -20,12 +56,16 @@ export function registerListAlertsTool(server: McpServer, apiClient: MentionAPIC
       if (cursor) queryParams.append("cursor", cursor);
 
       const endpoint = `/accounts/${accountId}/alerts${queryParams.toString() ? `?${queryParams.toString()}` : ""}`;
-      const data = await apiClient.makeRequest(endpoint);
+      const data = AlertsResponseSchema.parse(await apiClient.makeRequest(endpoint));
 
       logInfo("Alerts listed", { accountId, limit, cursor });
 
+      const result = {
+        alerts: data.alerts.map(compactAlert),
+        cursor: data._links?.more?.params.cursor,
+      };
       return {
-        content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
+        content: [{ type: "text", text: JSON.stringify(result) }],
       };
     }
   );
