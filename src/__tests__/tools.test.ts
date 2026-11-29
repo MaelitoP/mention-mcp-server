@@ -315,29 +315,224 @@ describe("MCP server", () => {
     });
   });
 
-  describe("list_alerts", () => {
-    it("should list alerts with pagination", async () => {
-      const mockAlertsData = {
-        alerts: [{ id: "alert1", name: "Test Alert" }],
-        pagination: { cursor: "next-page" },
-      };
-      mockApiClient.makeRequest.mockResolvedValue(mockAlertsData);
+  const share = {
+    id: "share-1",
+    account: { id: "user-1", name: "Jane Doe", email: "jane@example.com", groups: [] },
+    role: "admin",
+    permissions: { edit: true, delete: true },
+  };
+  const basicAlert = {
+    id: "2000001",
+    graphQLID: "QWxlcnQ6MjAwMDAwMQ==",
+    name: "Example Corp brand",
+    type: "custom_3",
+    group_id: "group-1",
+    query: {
+      type: "basic",
+      included_keywords: ["Example Corp", "examplecorp"],
+      required_keywords: ["launch"],
+      excluded_keywords: ["Example Corpus"],
+      monitored_website: [],
+    },
+    languages: ["en", "fr"],
+    countries: ["GB"],
+    sources: ["news", "web"],
+    blocked_sites: ["spam.example.net"],
+    role: "admin",
+    stats: [],
+    shares: [share],
+    permissions: { edit: true, share: true },
+    read_access_secret: "secret",
+    slack_configuration: { is_configured: false },
+    quota_used: 545,
+    description: "Brand watch",
+    color: "#05e363",
+    paused: false,
+    monitored_facebook_pages: [],
+  };
+  const advancedQueryString =
+    '("Example Corp" OR examplecorp OR "Example Co")\n  AND NOT (job OR jobs OR hiring OR careers OR internship OR vacancy)\n  AND NOT site:jobs.example.com';
+  const advancedAlert = {
+    id: "2000002",
+    name: "Example Corp, no jobs",
+    type: "custom_3",
+    group_id: "group-1",
+    query: {
+      type: "advanced",
+      sub_type: "advanced",
+      query_string: advancedQueryString,
+      highlighting_query_terms: { needles: ["example corp"], startTerms: [], wildTerms: [] },
+    },
+    languages: [],
+    countries: [],
+    sources: ["twitter"],
+    blocked_sites: [],
+    shares: [share],
+    permissions: { edit: true, share: true },
+    quota_used: 0,
+    description: "",
+    color: "#6735ee",
+    paused: true,
+  };
 
-      const result = await callTool("list_alerts", { limit: 10, cursor: "page1" });
+  describe("list_alerts", () => {
+    it("should return compact alerts and the cursor of the next page", async () => {
+      mockApiClient.makeRequest.mockResolvedValue({
+        alerts: [basicAlert, advancedAlert],
+        _links: {
+          more: {
+            href: "/api/accounts/test-account/alerts?limit=2&cursor=page2",
+            params: { limit: 2, cursor: "page2" },
+          },
+        },
+      });
+
+      const result = await callTool("list_alerts", { limit: 2, cursor: "page1" });
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
-        "/accounts/test-account/alerts?limit=10&cursor=page1"
+        "/accounts/test-account/alerts?limit=2&cursor=page1"
       );
-      expect(result).toEqual(textResult(JSON.stringify(mockAlertsData, null, 2)));
+      expect(result).toEqual(
+        textResult(
+          JSON.stringify({
+            alerts: [
+              {
+                id: "2000001",
+                name: "Example Corp brand",
+                group_id: "group-1",
+                query:
+                  "included: Example Corp, examplecorp; required: launch; excluded: Example Corpus",
+                sources: ["news", "web"],
+                languages: ["en", "fr"],
+                quota_used: 545,
+              },
+              {
+                id: "2000002",
+                name: "Example Corp, no jobs",
+                group_id: "group-1",
+                paused: true,
+                query:
+                  '("Example Corp" OR examplecorp OR "Example Co") AND NOT (job OR jobs OR hiring OR careers OR intern…',
+                sources: ["twitter"],
+              },
+            ],
+            cursor: "page2",
+          })
+        )
+      );
     });
 
-    it("should handle no pagination parameters", async () => {
-      mockApiClient.makeRequest.mockResolvedValue({ alerts: [] });
+    it.each([null, {}])("should return no cursor when _links is %j", async (links) => {
+      mockApiClient.makeRequest.mockResolvedValue({ alerts: [], _links: links });
 
-      await callTool("list_alerts", {});
+      const result = await callTool("list_alerts", {});
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith("/accounts/test-account/alerts");
+      expect(result).toEqual(textResult(JSON.stringify({ alerts: [] })));
     });
+
+    it.each([
+      {
+        name: "a 100-character query without cutting it",
+        query: { type: "advanced", query_string: `\n${"a".repeat(100)}\n` },
+        summary: "a".repeat(100),
+      },
+      {
+        name: "only the keyword lists that are set",
+        query: { type: "basic", required_keywords: ["launch"], excluded_keywords: ["spam"] },
+        summary: "required: launch; excluded: spam",
+      },
+      {
+        name: "an empty query as nothing",
+        query: { type: "basic", included_keywords: [], required_keywords: [] },
+        summary: undefined,
+      },
+    ])("should summarise $name", async ({ query, summary }) => {
+      mockApiClient.makeRequest.mockResolvedValue({ alerts: [{ id: "1", name: "A", query }] });
+
+      const result = await callTool("list_alerts", {});
+
+      expect(result).toEqual(
+        textResult(JSON.stringify({ alerts: [{ id: "1", name: "A", query: summary }] }))
+      );
+    });
+  });
+
+  describe("get_alert", () => {
+    it.each([
+      {
+        name: "a basic alert",
+        alert: basicAlert,
+        expected: {
+          id: "2000001",
+          name: "Example Corp brand",
+          description: "Brand watch",
+          color: "#05e363",
+          group_id: "group-1",
+          quota_used: 545,
+          query_type: "basic",
+          included_keywords: ["Example Corp", "examplecorp"],
+          required_keywords: ["launch"],
+          excluded_keywords: ["Example Corpus"],
+          languages: ["en", "fr"],
+          countries: ["GB"],
+          sources: ["news", "web"],
+          blocked_sites: ["spam.example.net"],
+        },
+      },
+      {
+        name: "a basic alert with a monitored website",
+        alert: {
+          ...basicAlert,
+          query: {
+            type: "basic",
+            included_keywords: ["Example Corp"],
+            monitored_website: { domain: "www.example.com", block_self: true },
+          },
+        },
+        expected: {
+          id: "2000001",
+          name: "Example Corp brand",
+          description: "Brand watch",
+          color: "#05e363",
+          group_id: "group-1",
+          quota_used: 545,
+          query_type: "basic",
+          included_keywords: ["Example Corp"],
+          monitored_website: { domain: "www.example.com", block_self: true },
+          languages: ["en", "fr"],
+          countries: ["GB"],
+          sources: ["news", "web"],
+          blocked_sites: ["spam.example.net"],
+        },
+      },
+      {
+        name: "an advanced alert",
+        alert: advancedAlert,
+        expected: {
+          id: "2000002",
+          name: "Example Corp, no jobs",
+          color: "#6735ee",
+          group_id: "group-1",
+          paused: true,
+          query_type: "advanced",
+          query_string: advancedQueryString,
+          sources: ["twitter"],
+        },
+      },
+    ])(
+      "should return the query and settings of $name without shares or permissions",
+      async ({ alert, expected }) => {
+        mockApiClient.makeRequest.mockResolvedValue({ alert });
+
+        const result = await callTool("get_alert", { alert_id: alert.id });
+
+        expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
+          `/accounts/test-account/alerts/${alert.id}`
+        );
+        expect(result).toEqual(textResult(JSON.stringify(expected)));
+      }
+    );
   });
 
   describe("create_basic_alert", () => {

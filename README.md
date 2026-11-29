@@ -12,8 +12,8 @@ A [Model Context Protocol (MCP)](https://modelcontextprotocol.io/introduction) s
 |------|-------------|
 | `get_account_info` | Retrieve account details and subscription plan |
 | `get_app_data` | Get available languages, countries, sources |
-| `list_alerts` | List all monitoring alerts with pagination |
-| `get_alert` | Get detailed information about specific alerts |
+| `list_alerts` | List alerts as compact records with a one-line query summary, and a cursor when more remain |
+| `get_alert` | Get an alert's query and settings; the editable ones use `update_alert`'s parameter names |
 | `create_basic_alert` | Create alerts with simple keyword matching |
 | `create_advanced_alert` | Create alerts with boolean query syntax |
 | `update_alert` | Modify existing alert criteria and settings |
