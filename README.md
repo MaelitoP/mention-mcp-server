@@ -10,8 +10,7 @@ A [Model Context Protocol (MCP)](https://modelcontextprotocol.io/introduction) s
 
 | Tool | Description |
 |------|-------------|
-| `get_account_info` | Retrieve account details and subscription plan |
-| `get_app_data` | Get available languages, countries, sources |
+| `get_account` | Get the account's groups, plan access and alert limit, and the language, source and country codes alerts accept |
 | `list_alerts` | List alerts as compact records with a one-line query summary, and a cursor when more remain |
 | `get_alert` | Get an alert's query and settings; the editable ones use `update_alert`'s parameter names |
 | `create_basic_alert` | Create alerts with simple keyword matching |
@@ -50,7 +49,7 @@ Add the following to your Claude Desktop configuration file:
 | `MENTION_API_BASE_URL` | Custom API base URL | `https://web.mention.com/api` |
 | `MCP_LOG_LEVEL` | Logging level (`debug`, `info`, `warn`, `error`) | `info` |
 | `MCP_REQUEST_TIMEOUT` | Request timeout in milliseconds, a whole number from `1` to `2147483647` | `30000` |
-| `MENTION_READ_ONLY` | `true` registers only the read-only tools (`get_account_info`, `get_app_data`, `list_alerts`, `get_alert`, `search_mentions`, `get_alert_stats`), so alerts cannot be created, updated, paused or unpaused; `false`, an empty value or leaving it unset registers every tool. Any other value stops the server at startup | `false` |
+| `MENTION_READ_ONLY` | `true` registers only the read-only tools (`get_account`, `list_alerts`, `get_alert`, `search_mentions`, `get_alert_stats`), so alerts cannot be created, updated, paused or unpaused; `false`, an empty value or leaving it unset registers every tool. Any other value stops the server at startup | `false` |
 
 
 ### Development
