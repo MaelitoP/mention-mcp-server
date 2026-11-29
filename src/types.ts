@@ -47,12 +47,6 @@ export const AppDataResponseSchema = z.object({
   alert_sources: SourceSchema.optional(),
 });
 
-export const CreateAlertResponseSchema = z.object({
-  alert: z.object({
-    id: z.string(),
-  }),
-});
-
 export const ListAlertsArgsSchema = z.object({
   limit: z
     .number()
@@ -105,88 +99,81 @@ export const AlertsResponseSchema = z.object({
 
 export const AlertResponseSchema = z.object({ alert: AlertSchema });
 
-export const CreateBasicAlertArgsSchema = z.object({
-  group_id: z.string().describe("Group ID to which the alert should be associated"),
-  name: z.string().min(1).max(255).describe("Alert name (required, 1-255 characters)"),
-  description: z
-    .string()
-    .max(1000)
-    .optional()
-    .describe("Alert description (optional, max 1000 characters)"),
+const DEFAULT_ALERT_SOURCES = [
+  "web",
+  "news",
+  "blogs",
+  "forums",
+  "reddit",
+  "videos",
+  "twitter",
+  "facebook",
+  "instagram",
+];
+
+export const CreateAlertArgsSchema = z.object({
+  group_id: z.string().describe("Group to create the alert in: a group id from get_account"),
+  name: z.string().min(1).max(255).describe("Alert name, 1-255 characters"),
+  description: z.string().max(1000).optional().describe("Alert description, max 1000 characters"),
   color: z
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)
     .optional()
-    .describe("Alert color code (e.g., '#05e363')"),
+    .describe("Alert color code, e.g. '#05e363'"),
   included_keywords: z
     .array(z.string())
     .min(1)
-    .describe("Keywords to include - at least one keyword that should be present in mentions"),
+    .optional()
+    .describe(
+      "Basic alert: a mention must contain at least one of these keywords. Required unless query_string is passed, and cannot be combined with it."
+    ),
   required_keywords: z
     .array(z.string())
     .optional()
-    .describe("Keywords that must be present in all mentions (optional)"),
+    .describe(
+      "Basic alert: a mention must contain all of these keywords. Cannot be combined with query_string."
+    ),
   excluded_keywords: z
     .array(z.string())
     .optional()
-    .describe("Keywords to exclude from mentions (optional)"),
+    .describe(
+      "Basic alert: a mention must contain none of these keywords. Cannot be combined with query_string."
+    ),
   monitored_website: z
     .object({
       domain: z.string().describe("Domain to specifically monitor"),
       block_self: z.boolean().optional().describe("Whether to block mentions from own site"),
     })
     .optional()
-    .describe("Specific website monitoring configuration (optional)"),
-  languages: z
-    .array(z.string())
-    .max(5)
     .describe(
-      "Language codes to monitor, from get_account's languages. Ask the user which language he would like to monitor. On advanced alert, it only applies to monitored pages and reviews pages. For keywords monitoring you should use the 'lang' operator in the query string."
+      "Basic alert, with included_keywords: a website to monitor, whose domain acts like an included keyword. Cannot be combined with query_string."
     ),
-  sources: z
-    .array(z.string())
-    .describe(
-      "Sources to monitor, from get_account's sources. Ask the user to know which source they want to monitor."
-    ),
-
-  blocked_sites: z
-    .array(z.string())
-    .optional()
-    .describe("An array of blocked sites from which you don't want mentions to be tracked."),
-});
-
-export const CreateAdvancedAlertArgsSchema = z.object({
-  group_id: z
-    .string()
-    .describe(
-      "Group ID to which the alert should be associated. Ask user to which group he would like to create the alert on"
-    ),
-  name: z.string().min(1).max(255).describe("Alert name (required, 1-255 characters)"),
-  description: z
-    .string()
-    .max(1000)
-    .optional()
-    .describe("Alert description (optional, max 1000 characters)"),
-  color: z
-    .string()
-    .regex(/^#[0-9a-fA-F]{6}$/)
-    .optional()
-    .describe("Alert color (in hex color code format)"),
   query_string: z
     .string()
+    .min(1)
+    .optional()
     .describe(
-      "Advanced query string using boolean operators (e.g., '(NASA OR SpaceX) AND foo AND NOT baz')"
+      "Advanced alert: a Boolean query in the syntax the tool description gives. Needs advanced_query_access to be true in get_account. Required unless included_keywords is passed, and cannot be combined with included_keywords, required_keywords, excluded_keywords or monitored_website."
     ),
   languages: z
     .array(z.string())
     .max(5)
+    .default(["en"])
     .describe(
-      "Language codes to monitor, from get_account's languages. Ask the user which language he would like to monitor. On advanced alert, it only applies to monitored pages and reviews pages. For keywords monitoring you should use the 'lang' selector in the query string."
+      'Language codes from get_account\'s languages, at most 5. Defaults to ["en"]. On an advanced alert they apply only to monitored pages and review pages: filter mentions by language with lang: in query_string.'
+    ),
+  countries: z
+    .array(z.string())
+    .max(5)
+    .optional()
+    .describe(
+      "Country codes from get_account's countries, at most 5: only mentions from these countries are tracked. Leave out to track every country. Ignored on an advanced alert: use source_country: in query_string."
     ),
   sources: z
     .array(z.string())
+    .default(DEFAULT_ALERT_SOURCES)
     .describe(
-      "Sources to monitor, from get_account's sources. Ask the user to know which source they want to monitor."
+      `Source codes from get_account's sources. Defaults to ${DEFAULT_ALERT_SOURCES.join(", ")}.`
     ),
   blocked_sites: z
     .array(z.string())
@@ -478,8 +465,7 @@ export type AppDataResponse = z.infer<typeof AppDataResponseSchema>;
 export type ListAlertsArgs = z.infer<typeof ListAlertsArgsSchema>;
 export type GetAlertArgs = z.infer<typeof GetAlertArgsSchema>;
 export type Alert = z.infer<typeof AlertSchema>;
-export type CreateBasicAlertArgs = z.infer<typeof CreateBasicAlertArgsSchema>;
-export type CreateAdvancedAlertArgs = z.infer<typeof CreateAdvancedAlertArgsSchema>;
+export type CreateAlertArgs = z.infer<typeof CreateAlertArgsSchema>;
 export type UpdateAlertArgs = z.infer<typeof UpdateAlertArgsSchema>;
 export type SetAlertPausedArgs = z.infer<typeof SetAlertPausedArgsSchema>;
 export type BuildBooleanQueryPromptArgs = z.infer<typeof BuildBooleanQueryPromptArgsSchema>;

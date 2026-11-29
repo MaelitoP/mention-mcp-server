@@ -4,8 +4,8 @@ import { registerPrompts } from "./prompts/index.js";
 import { registerTools } from "./tools/index.js";
 
 const alertAuthoringInstructions = [
-  "Call get_account first. Its groups give the group_id that create_basic_alert and create_advanced_alert require, and advanced_query_access says whether the account can use create_advanced_alert; when it is false, use create_basic_alert.",
-  "get_account also lists the language and source codes that alerts accept, and the country codes that update_alert accepts.",
+  "Call get_account first. Its groups give the group_id that create_alert requires, and advanced_query_access says whether create_alert accepts query_string; when it is false, pass included_keywords instead.",
+  "get_account also lists the language, country and source codes that create_alert and update_alert accept.",
 ];
 
 const readOnlyAccountInstruction =

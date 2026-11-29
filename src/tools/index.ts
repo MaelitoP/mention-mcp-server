@@ -1,7 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { MentionAPIClient } from "../api-client.js";
-import { registerCreateAdvancedAlertTool } from "./create_advanced_alert.js";
-import { registerCreateBasicAlertTool } from "./create_basic_alert.js";
+import { registerCreateAlertTool } from "./create_alert.js";
 import { registerGetAccountTool } from "./get_account.js";
 import { registerGetAlertTool } from "./get_alert.js";
 import { registerGetAlertStatsTool } from "./get_alert_stats.js";
@@ -15,8 +14,7 @@ export function registerTools(server: McpServer, apiClient: MentionAPIClient, re
   registerListAlertsTool(server, apiClient);
   registerGetAlertTool(server, apiClient);
   if (!readOnly) {
-    registerCreateBasicAlertTool(server, apiClient);
-    registerCreateAdvancedAlertTool(server, apiClient);
+    registerCreateAlertTool(server, apiClient);
     registerUpdateAlertTool(server, apiClient);
     registerSetAlertPausedTool(server, apiClient);
   }

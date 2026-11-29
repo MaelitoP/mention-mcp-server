@@ -15,7 +15,7 @@ function queryFields(query: Alert["query"]) {
   };
 }
 
-function alertSettings(alert: Alert) {
+export function alertSettings(alert: Alert) {
   return {
     id: alert.id,
     name: alert.name,

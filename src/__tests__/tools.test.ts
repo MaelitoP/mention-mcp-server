@@ -34,6 +34,18 @@ function errorResult(text: string | RegExp) {
   };
 }
 
+const defaultSources = [
+  "web",
+  "news",
+  "blogs",
+  "forums",
+  "reddit",
+  "videos",
+  "twitter",
+  "facebook",
+  "instagram",
+];
+
 describe("MCP server", () => {
   let client: Client;
   let mockApiClient: {
@@ -77,8 +89,7 @@ describe("MCP server", () => {
         "get_account",
         "list_alerts",
         "get_alert",
-        "create_basic_alert",
-        "create_advanced_alert",
+        "create_alert",
         "update_alert",
         "set_alert_paused",
         "search_mentions",
@@ -100,8 +111,7 @@ describe("MCP server", () => {
         get_account: ["Get Account", read],
         list_alerts: ["List Alerts", read],
         get_alert: ["Get Alert", read],
-        create_basic_alert: ["Create Basic Alert", write(false, false)],
-        create_advanced_alert: ["Create Advanced Alert", write(false, false)],
+        create_alert: ["Create Alert", write(false, false)],
         update_alert: ["Update Alert", write(true, true)],
         set_alert_paused: ["Set Alert Paused", write(false, true)],
         search_mentions: ["Search Mentions", read],
@@ -151,6 +161,17 @@ describe("MCP server", () => {
       expect(getAlertStats?.inputSchema).toHaveProperty("required", ["alerts", "interval"]);
       expect(getAlertStats?.inputSchema).toHaveProperty("properties.to.pattern");
       expect(getAlertStats?.inputSchema).not.toHaveProperty("properties.important");
+    });
+
+    it("should require only group_id and name on create_alert and default languages and sources", async () => {
+      const { tools } = await client.listTools();
+      const createAlert = tools.find((t) => t.name === "create_alert");
+
+      expect(createAlert?.inputSchema).toHaveProperty("required", ["group_id", "name"]);
+      expect(createAlert?.inputSchema).toHaveProperty("properties.query_string");
+      expect(createAlert?.inputSchema).toHaveProperty("properties.included_keywords");
+      expect(createAlert?.inputSchema).toHaveProperty("properties.languages.default", ["en"]);
+      expect(createAlert?.inputSchema).toHaveProperty("properties.sources.default", defaultSources);
     });
 
     it("should list both query field kinds on update_alert", async () => {
@@ -390,6 +411,32 @@ describe("MCP server", () => {
     color: "#6735ee",
     paused: true,
   };
+  const basicAlertSettings = {
+    id: "2000001",
+    name: "Example Corp brand",
+    description: "Brand watch",
+    color: "#05e363",
+    group_id: "group-1",
+    quota_used: 545,
+    query_type: "basic",
+    included_keywords: ["Example Corp", "examplecorp"],
+    required_keywords: ["launch"],
+    excluded_keywords: ["Example Corpus"],
+    languages: ["en", "fr"],
+    countries: ["GB"],
+    sources: ["news", "web"],
+    blocked_sites: ["spam.example.net"],
+  };
+  const advancedAlertSettings = {
+    id: "2000002",
+    name: "Example Corp, no jobs",
+    color: "#6735ee",
+    group_id: "group-1",
+    paused: true,
+    query_type: "advanced",
+    query_string: advancedQueryString,
+    sources: ["twitter"],
+  };
 
   describe("list_alerts", () => {
     it("should return compact alerts and the cursor of the next page", async () => {
@@ -476,26 +523,7 @@ describe("MCP server", () => {
 
   describe("get_alert", () => {
     it.each([
-      {
-        name: "a basic alert",
-        alert: basicAlert,
-        expected: {
-          id: "2000001",
-          name: "Example Corp brand",
-          description: "Brand watch",
-          color: "#05e363",
-          group_id: "group-1",
-          quota_used: 545,
-          query_type: "basic",
-          included_keywords: ["Example Corp", "examplecorp"],
-          required_keywords: ["launch"],
-          excluded_keywords: ["Example Corpus"],
-          languages: ["en", "fr"],
-          countries: ["GB"],
-          sources: ["news", "web"],
-          blocked_sites: ["spam.example.net"],
-        },
-      },
+      { name: "a basic alert", alert: basicAlert, expected: basicAlertSettings },
       {
         name: "a basic alert with a monitored website",
         alert: {
@@ -522,20 +550,7 @@ describe("MCP server", () => {
           blocked_sites: ["spam.example.net"],
         },
       },
-      {
-        name: "an advanced alert",
-        alert: advancedAlert,
-        expected: {
-          id: "2000002",
-          name: "Example Corp, no jobs",
-          color: "#6735ee",
-          group_id: "group-1",
-          paused: true,
-          query_type: "advanced",
-          query_string: advancedQueryString,
-          sources: ["twitter"],
-        },
-      },
+      { name: "an advanced alert", alert: advancedAlert, expected: advancedAlertSettings },
     ])(
       "should return the query and settings of $name without shares or permissions",
       async ({ alert, expected }) => {
@@ -551,65 +566,100 @@ describe("MCP server", () => {
     );
   });
 
-  describe("create_basic_alert", () => {
-    it("should create basic alert", async () => {
-      mockApiClient.makeRequest.mockResolvedValue({ alert: { id: "new-alert" } });
+  describe("create_alert", () => {
+    const monitoredWebsite = { domain: "www.example.com", block_self: true };
 
-      const result = await callTool("create_basic_alert", {
-        group_id: "group-123",
-        name: "Test Alert",
-        included_keywords: ["test"],
-        excluded_keywords: ["spam"],
-        languages: ["en"],
-        sources: ["web"],
-      });
-
-      expect(mockApiClient.makeRequest).toHaveBeenCalledWith("/accounts/test-account/alerts", {
-        method: "POST",
-        body: JSON.stringify({
-          group_id: "group-123",
-          name: "Test Alert",
-          languages: ["en"],
-          sources: ["web"],
+    it.each([
+      {
+        name: "a basic alert with the settings passed",
+        args: {
+          included_keywords: ["Example Corp", "examplecorp"],
+          required_keywords: ["launch"],
+          excluded_keywords: ["Example Corpus"],
+          monitored_website: monitoredWebsite,
+          languages: ["en", "fr"],
+          countries: ["GB"],
+          sources: ["news", "web"],
+        },
+        body: {
+          languages: ["en", "fr"],
+          countries: ["GB"],
+          sources: ["news", "web"],
           query: {
             type: "basic",
-            included_keywords: ["test"],
-            required_keywords: undefined,
-            excluded_keywords: ["spam"],
-            monitored_website: undefined,
+            included_keywords: ["Example Corp", "examplecorp"],
+            required_keywords: ["launch"],
+            excluded_keywords: ["Example Corpus"],
+            monitored_website: monitoredWebsite,
           },
-        }),
-      });
-      expect(result).toEqual(textResult("new-alert"));
-    });
-  });
-
-  describe("create_advanced_alert", () => {
-    it("should create advanced alert", async () => {
-      mockApiClient.makeRequest.mockResolvedValue({ alert: { id: "new-alert" } });
-
-      const result = await callTool("create_advanced_alert", {
-        group_id: "group-123",
-        name: "Advanced Alert",
-        query_string: "(NASA OR SpaceX) AND mars",
-        languages: ["en"],
-        sources: ["web"],
-      });
-
-      expect(mockApiClient.makeRequest).toHaveBeenCalledWith("/accounts/test-account/alerts", {
-        method: "POST",
-        body: JSON.stringify({
-          group_id: "group-123",
-          name: "Advanced Alert",
+        },
+        alert: basicAlert,
+        expected: basicAlertSettings,
+      },
+      {
+        name: "an advanced alert with the default languages and sources",
+        args: { query_string: advancedQueryString },
+        body: {
           languages: ["en"],
-          sources: ["web"],
-          query: {
-            type: "advanced",
-            query_string: "(NASA OR SpaceX) AND mars",
-          },
-        }),
+          sources: defaultSources,
+          query: { type: "advanced", query_string: advancedQueryString },
+        },
+        alert: advancedAlert,
+        expected: advancedAlertSettings,
+      },
+    ])(
+      "should create $name and return it as get_alert does",
+      async ({ args, body, alert, expected }) => {
+        mockApiClient.makeRequest.mockResolvedValue({ alert });
+
+        const result = await callTool("create_alert", {
+          group_id: "group-1",
+          name: "Example Corp",
+          ...args,
+        });
+
+        expect(mockApiClient.makeRequest).toHaveBeenCalledWith("/accounts/test-account/alerts", {
+          method: "POST",
+          body: JSON.stringify({ group_id: "group-1", name: "Example Corp", ...body }),
+        });
+        expect(result).toEqual(textResult(JSON.stringify(expected)));
+      }
+    );
+
+    it.each([
+      { field: "included_keywords", value: ["Example Corp"] },
+      { field: "required_keywords", value: ["launch"] },
+      { field: "excluded_keywords", value: ["Example Corpus"] },
+      { field: "monitored_website", value: monitoredWebsite },
+    ])("should reject query_string combined with $field", async ({ field, value }) => {
+      const result = await callTool("create_alert", {
+        group_id: "group-1",
+        name: "Example Corp",
+        query_string: advancedQueryString,
+        [field]: value,
       });
-      expect(result).toEqual(textResult("new-alert"));
+
+      expect(result).toEqual(
+        errorResult(
+          "query_string cannot be combined with included_keywords, required_keywords, excluded_keywords or monitored_website"
+        )
+      );
+      expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
+    });
+
+    it("should reject a call with neither included_keywords nor query_string", async () => {
+      const result = await callTool("create_alert", {
+        group_id: "group-1",
+        name: "Example Corp",
+        required_keywords: ["launch"],
+      });
+
+      expect(result).toEqual(
+        errorResult(
+          "Pass included_keywords for a basic alert or query_string for an advanced alert"
+        )
+      );
+      expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
     });
   });
 
