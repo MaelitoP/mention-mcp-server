@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   AccountResponseSchema,
   AppDataResponseSchema,
-  CreateAdvancedAlertArgsSchema,
-  CreateBasicAlertArgsSchema,
+  CreateAlertArgsSchema,
   GetAlertArgsSchema,
   ListAlertsArgsSchema,
   UpdateAlertArgsSchema,
@@ -31,16 +30,11 @@ describe("Schema Validation", () => {
     });
   });
 
-  describe("CreateBasicAlertArgsSchema", () => {
-    it("should validate minimal valid alert", () => {
-      const valid = {
-        group_id: "group-123",
-        name: "Test Alert",
-        included_keywords: ["test"],
-        languages: ["en"],
-        sources: ["web"],
-      };
-      expect(() => CreateBasicAlertArgsSchema.parse(valid)).not.toThrow();
+  describe("CreateAlertArgsSchema", () => {
+    const minimal = { group_id: "group-123", name: "Test Alert", included_keywords: ["test"] };
+
+    it("should validate minimal valid alert and default languages to English", () => {
+      expect(CreateAlertArgsSchema.parse(minimal)).toMatchObject({ ...minimal, languages: ["en"] });
     });
 
     it("should validate complete alert", () => {
@@ -61,61 +55,33 @@ describe("Schema Validation", () => {
         sources: ["twitter", "news"],
         blocked_sites: ["spam.com"],
       };
-      expect(() => CreateBasicAlertArgsSchema.parse(valid)).not.toThrow();
+      expect(() => CreateAlertArgsSchema.parse(valid)).not.toThrow();
     });
 
     it("should reject empty name", () => {
-      const invalid = {
-        name: "",
-        included_keywords: ["test"],
-      };
-      expect(() => CreateBasicAlertArgsSchema.parse(invalid)).toThrow();
+      expect(() => CreateAlertArgsSchema.parse({ ...minimal, name: "" })).toThrow();
     });
 
     it("should reject invalid color format", () => {
-      const invalid = {
-        name: "Test",
-        color: "red",
-        included_keywords: ["test"],
-      };
-      expect(() => CreateBasicAlertArgsSchema.parse(invalid)).toThrow();
+      expect(() => CreateAlertArgsSchema.parse({ ...minimal, color: "red" })).toThrow();
     });
 
     it("should reject too many languages", () => {
-      const invalid = {
-        name: "Test",
-        included_keywords: ["test"],
-        languages: ["en", "fr", "de", "es", "it", "pt"],
-      };
-      expect(() => CreateBasicAlertArgsSchema.parse(invalid)).toThrow();
+      const invalid = { ...minimal, languages: ["en", "fr", "de", "es", "it", "pt"] };
+      expect(() => CreateAlertArgsSchema.parse(invalid)).toThrow();
+    });
+
+    it("should reject too many countries", () => {
+      const invalid = { ...minimal, countries: ["US", "FR", "DE", "ES", "IT", "PT"] };
+      expect(() => CreateAlertArgsSchema.parse(invalid)).toThrow();
     });
 
     it("should reject empty included_keywords", () => {
-      const invalid = {
-        name: "Test",
-        included_keywords: [],
-      };
-      expect(() => CreateBasicAlertArgsSchema.parse(invalid)).toThrow();
-    });
-  });
-
-  describe("CreateAdvancedAlertArgsSchema", () => {
-    it("should validate minimal advanced alert", () => {
-      const valid = {
-        group_id: "group-123",
-        name: "Advanced Alert",
-        query_string: "(NASA OR SpaceX) AND mars",
-        languages: ["en"],
-        sources: ["web"],
-      };
-      expect(() => CreateAdvancedAlertArgsSchema.parse(valid)).not.toThrow();
+      expect(() => CreateAlertArgsSchema.parse({ ...minimal, included_keywords: [] })).toThrow();
     });
 
-    it("should require query_string", () => {
-      const invalid = {
-        name: "Advanced Alert",
-      };
-      expect(() => CreateAdvancedAlertArgsSchema.parse(invalid)).toThrow();
+    it("should reject empty query_string", () => {
+      expect(() => CreateAlertArgsSchema.parse({ ...minimal, query_string: "" })).toThrow();
     });
   });
 

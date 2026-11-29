@@ -13,8 +13,7 @@ A [Model Context Protocol (MCP)](https://modelcontextprotocol.io/introduction) s
 | `get_account` | Get the account's groups, plan access and alert limit, and the language, source and country codes alerts accept |
 | `list_alerts` | List alerts as compact records with a one-line query summary, and a cursor when more remain |
 | `get_alert` | Get an alert's query and settings; the editable ones use `update_alert`'s parameter names |
-| `create_basic_alert` | Create alerts with simple keyword matching |
-| `create_advanced_alert` | Create alerts with boolean query syntax |
+| `create_alert` | Create an alert from keywords or a Boolean query and return it as `get_alert` does |
 | `update_alert` | Modify existing alert criteria and settings |
 | `set_alert_paused` | Pause or resume monitoring for an alert |
 | `search_mentions` | Search an alert's mentions, returned as compact records with a next-page token |
