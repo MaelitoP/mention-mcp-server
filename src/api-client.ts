@@ -17,6 +17,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+export function httpStatus(error: unknown): number | undefined {
+  return error instanceof McpError && isRecord(error.data) && typeof error.data.status === "number"
+    ? error.data.status
+    : undefined;
+}
+
 function asText(value: unknown): string {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
@@ -135,7 +141,8 @@ export class MentionAPIClient {
           });
           throw new McpError(
             ErrorCode.InternalError,
-            `HTTP ${response.status}: ${response.statusText}`
+            `HTTP ${response.status}: ${response.statusText}`,
+            { status: response.status }
           );
         }
 
@@ -160,7 +167,8 @@ export class MentionAPIClient {
           ErrorCode.InternalError,
           reason
             ? `Mention API Error (HTTP ${response.status}): ${reason}`
-            : `HTTP ${response.status}: ${response.statusText} - ${JSON.stringify(rawErrorData)}`
+            : `HTTP ${response.status}: ${response.statusText} - ${JSON.stringify(rawErrorData)}`,
+          { status: response.status }
         );
       }
 

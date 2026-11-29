@@ -115,7 +115,8 @@ describe("MentionAPIClient", () => {
         },
         error: new McpError(
           ErrorCode.InternalError,
-          "Mention API Error (HTTP 400): from: This value is not valid."
+          "Mention API Error (HTTP 400): from: This value is not valid.",
+          { status: 400 }
         ),
       },
       {
@@ -129,7 +130,8 @@ describe("MentionAPIClient", () => {
         },
         error: new McpError(
           ErrorCode.InternalError,
-          "Mention API Error (HTTP 400): This form should not contain extra fields."
+          "Mention API Error (HTTP 400): This form should not contain extra fields.",
+          { status: 400 }
         ),
       },
       {
@@ -152,7 +154,8 @@ describe("MentionAPIClient", () => {
         },
         error: new McpError(
           ErrorCode.InternalError,
-          "Mention API Error (HTTP 400): query.type: Query type can not be changed\nquery.required_keywords: One keyword min."
+          "Mention API Error (HTTP 400): query.type: Query type can not be changed\nquery.required_keywords: One keyword min.",
+          { status: 400 }
         ),
       },
       {
@@ -177,14 +180,19 @@ describe("MentionAPIClient", () => {
         },
         error: new McpError(
           ErrorCode.InternalError,
-          "Mention API Error (HTTP 400): Syntax error, unexpected EOF on line 1, column 18 (at line 1, column 18)\nSyntax error, unexpected EOF on line 2, column 5 (at line 2, column 5)\nname: This value should not be blank."
+          "Mention API Error (HTTP 400): Syntax error, unexpected EOF on line 1, column 18 (at line 1, column 18)\nSyntax error, unexpected EOF on line 2, column 5 (at line 2, column 5)\nname: This value should not be blank.",
+          { status: 400 }
         ),
       },
       {
         label: "a 500 without a known reason",
         status: 500,
         body: { foo: 1 },
-        error: new McpError(ErrorCode.InternalError, 'HTTP 500: Internal Server Error - {"foo":1}'),
+        error: new McpError(
+          ErrorCode.InternalError,
+          'HTTP 500: Internal Server Error - {"foo":1}',
+          { status: 500 }
+        ),
       },
     ])("should describe $label", async ({ status, body, error }) => {
       mockFetch.mockResolvedValue(

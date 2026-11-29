@@ -21,6 +21,23 @@ async function connect(apiClient: MentionAPIClient, { readOnly = false } = {}) {
   return client;
 }
 
+async function connectWithFetch(fetchImpl: typeof fetch) {
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockImplementation(fetchImpl));
+  const apiClient = new MentionAPIClient(
+    {
+      apiKey: "test-api-key",
+      apiBaseUrl: "https://api.test.com",
+      logLevel: "info",
+      requestTimeout: 5000,
+      readOnly: false,
+    },
+    "1.0.0"
+  );
+  const client = await connect(apiClient);
+  onTestFinished(() => client.close());
+  return client;
+}
+
 function textResult(text: string) {
   return { content: [{ type: "text", text }] };
 }
@@ -227,26 +244,9 @@ describe("MCP server", () => {
     });
 
     it("should return an API 4xx as an error result", async () => {
-      vi.stubGlobal(
-        "fetch",
-        vi
-          .fn<typeof fetch>()
-          .mockImplementation(async () =>
-            Response.json({ error: { code: 400, message: "Invalid alert" } }, { status: 400 })
-          )
+      const realClient = await connectWithFetch(async () =>
+        Response.json({ error: { code: 400, message: "Invalid alert" } }, { status: 400 })
       );
-      const apiClient = new MentionAPIClient(
-        {
-          apiKey: "test-api-key",
-          apiBaseUrl: "https://api.test.com",
-          logLevel: "info",
-          requestTimeout: 5000,
-          readOnly: false,
-        },
-        "1.0.0"
-      );
-      const realClient = await connect(apiClient);
-      onTestFinished(() => realClient.close());
 
       const result = await realClient.callTool({ name: "get_account", arguments: {} });
 
@@ -518,6 +518,58 @@ describe("MCP server", () => {
       expect(result).toEqual(
         textResult(JSON.stringify({ alerts: [{ id: "1", name: "A", query: summary }] }))
       );
+    });
+
+    it.each([
+      {
+        name: "blame the cursor for a 500 when one was passed",
+        args: { cursor: "stale" },
+        failingPath: "/alerts",
+        status: 500,
+        statusText: "Internal Server Error",
+        error:
+          "MCP error -32603: HTTP 500: Internal Server Error\nThe cursor may be invalid or expired: call list_alerts without cursor to start again from the first page.",
+      },
+      {
+        name: "keep the message of a 500 without cursor",
+        args: {},
+        failingPath: "/alerts",
+        status: 500,
+        statusText: "Internal Server Error",
+        error: "MCP error -32603: HTTP 500: Internal Server Error",
+      },
+      {
+        name: "keep the message of another error with cursor",
+        args: { cursor: "stale" },
+        failingPath: "/alerts",
+        status: 502,
+        statusText: "Bad Gateway",
+        error: "MCP error -32603: HTTP 502: Bad Gateway",
+      },
+      {
+        name: "keep the message of a 500 on the account with cursor",
+        args: { cursor: "stale" },
+        failingPath: "/accounts/me",
+        status: 500,
+        statusText: "Internal Server Error",
+        error: "MCP error -32603: HTTP 500: Internal Server Error",
+      },
+    ])("should $name", async ({ args, failingPath, status, statusText, error }) => {
+      const realClient = await connectWithFetch(async (url) =>
+        String(url).includes(failingPath)
+          ? new Response("<html><body>Error</body></html>", {
+              status,
+              statusText,
+              headers: { "Content-Type": "text/html; charset=UTF-8" },
+            })
+          : Response.json({
+              account: { id: "test-account", subscription: { advanced_query_access: true } },
+            })
+      );
+
+      const result = await realClient.callTool({ name: "list_alerts", arguments: args });
+
+      expect(result).toEqual(errorResult(error));
     });
   });
 

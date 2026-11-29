@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { MentionAPIClient } from "../api-client.js";
+import { type MentionAPIClient, httpStatus } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import { type Alert, AlertsResponseSchema, ListAlertsArgsSchema } from "../types.js";
 
@@ -39,6 +39,20 @@ function compactAlert(alert: Alert) {
   };
 }
 
+async function fetchAlerts(apiClient: MentionAPIClient, endpoint: string, cursor?: string) {
+  try {
+    return await apiClient.makeRequest(endpoint);
+  } catch (error) {
+    if (cursor && error instanceof Error && httpStatus(error) === 500) {
+      throw new Error(
+        `${error.message}\nThe cursor may be invalid or expired: call list_alerts without cursor to start again from the first page.`,
+        { cause: error }
+      );
+    }
+    throw error;
+  }
+}
+
 export function registerListAlertsTool(server: McpServer, apiClient: MentionAPIClient) {
   server.registerTool(
     "list_alerts",
@@ -56,7 +70,7 @@ export function registerListAlertsTool(server: McpServer, apiClient: MentionAPIC
       if (cursor) queryParams.append("cursor", cursor);
 
       const endpoint = `/accounts/${accountId}/alerts${queryParams.toString() ? `?${queryParams.toString()}` : ""}`;
-      const data = AlertsResponseSchema.parse(await apiClient.makeRequest(endpoint));
+      const data = AlertsResponseSchema.parse(await fetchAlerts(apiClient, endpoint, cursor));
 
       logInfo("Alerts listed", { accountId, limit, cursor });
 
