@@ -6,8 +6,6 @@ import {
   CreateBasicAlertArgsSchema,
   GetAlertArgsSchema,
   ListAlertsArgsSchema,
-  PauseAlertArgsSchema,
-  UnpauseAlertArgsSchema,
   UpdateAlertArgsSchema,
 } from "../types.js";
 

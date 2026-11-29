@@ -16,8 +16,7 @@ A [Model Context Protocol (MCP)](https://modelcontextprotocol.io/introduction) s
 | `create_basic_alert` | Create alerts with simple keyword matching |
 | `create_advanced_alert` | Create alerts with boolean query syntax |
 | `update_alert` | Modify existing alert criteria and settings |
-| `pause_alert` | Temporarily pause monitoring for specific alerts |
-| `unpause_alert` | Resume monitoring for paused alerts |
+| `set_alert_paused` | Pause or resume monitoring for an alert |
 | `search_mentions` | Search an alert's mentions, returned as compact records with a next-page token |
 | `get_alert_stats` | Get mention, tone, reach, country and influencer statistics per day, week or month for alerts, over the last 7 days by default |
 

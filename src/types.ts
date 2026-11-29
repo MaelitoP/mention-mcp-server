@@ -240,12 +240,9 @@ export const UpdateAlertArgsSchema = z.object({
   blocked_sites: z.array(z.string()).optional().describe("Domains to exclude from monitoring"),
 });
 
-export const PauseAlertArgsSchema = z.object({
-  alert_id: z.string().describe("The alert ID to pause"),
-});
-
-export const UnpauseAlertArgsSchema = z.object({
-  alert_id: z.string().describe("The alert ID to unpause"),
+export const SetAlertPausedArgsSchema = z.object({
+  alert_id: z.string().describe("The alert ID to pause or resume"),
+  paused: z.boolean().describe("true pauses the alert, false resumes it"),
 });
 
 export const BuildBooleanQueryPromptArgsSchema = z.object({
@@ -478,8 +475,7 @@ export type Alert = z.infer<typeof AlertSchema>;
 export type CreateBasicAlertArgs = z.infer<typeof CreateBasicAlertArgsSchema>;
 export type CreateAdvancedAlertArgs = z.infer<typeof CreateAdvancedAlertArgsSchema>;
 export type UpdateAlertArgs = z.infer<typeof UpdateAlertArgsSchema>;
-export type PauseAlertArgs = z.infer<typeof PauseAlertArgsSchema>;
-export type UnpauseAlertArgs = z.infer<typeof UnpauseAlertArgsSchema>;
+export type SetAlertPausedArgs = z.infer<typeof SetAlertPausedArgsSchema>;
 export type BuildBooleanQueryPromptArgs = z.infer<typeof BuildBooleanQueryPromptArgsSchema>;
 export type SearchMentionsArgs = z.infer<typeof SearchMentionsArgsSchema>;
 export type MentionsResponse = z.infer<typeof MentionsResponseSchema>;

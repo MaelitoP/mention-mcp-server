@@ -80,8 +80,7 @@ describe("MCP server", () => {
         "create_basic_alert",
         "create_advanced_alert",
         "update_alert",
-        "pause_alert",
-        "unpause_alert",
+        "set_alert_paused",
         "search_mentions",
         "get_alert_stats",
       ]);
@@ -104,8 +103,7 @@ describe("MCP server", () => {
         create_basic_alert: ["Create Basic Alert", write(false, false)],
         create_advanced_alert: ["Create Advanced Alert", write(false, false)],
         update_alert: ["Update Alert", write(true, true)],
-        pause_alert: ["Pause Alert", write(false, true)],
-        unpause_alert: ["Unpause Alert", write(false, true)],
+        set_alert_paused: ["Set Alert Paused", write(false, true)],
         search_mentions: ["Search Mentions", read],
         get_alert_stats: ["Get Alert Stats", read],
       });
@@ -1246,20 +1244,33 @@ describe("MCP server", () => {
     });
   });
 
-  describe("pause_alert and unpause_alert", () => {
+  describe("set_alert_paused", () => {
     it.each([
-      { tool: "pause_alert", action: "pause", text: "Alert alert-123 paused." },
-      { tool: "unpause_alert", action: "unpause", text: "Alert alert-123 unpaused." },
-    ])("$tool should post to /$action and confirm", async ({ tool, action, text }) => {
-      mockApiClient.makeRequest.mockResolvedValue(null);
+      { paused: true, action: "pause", text: "Alert alert-123 paused." },
+      { paused: false, action: "unpause", text: "Alert alert-123 unpaused." },
+    ])(
+      "should post to /$action and confirm when paused is $paused",
+      async ({ paused, action, text }) => {
+        mockApiClient.makeRequest.mockResolvedValue(null);
 
-      const result = await callTool(tool, { alert_id: "alert-123" });
+        const result = await callTool("set_alert_paused", { alert_id: "alert-123", paused });
 
-      expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
-        `/accounts/test-account/alerts/alert-123/${action}`,
-        { method: "POST" }
-      );
-      expect(result).toEqual(textResult(text));
+        expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
+          `/accounts/test-account/alerts/alert-123/${action}`,
+          { method: "POST" }
+        );
+        expect(result).toEqual(textResult(text));
+      }
+    );
+
+    it.each([
+      { args: {}, message: /Required at paused$/ },
+      { args: { paused: "false" }, message: /Expected boolean, received string at paused$/ },
+    ])("should reject $args", async ({ args, message }) => {
+      const result = await callTool("set_alert_paused", { alert_id: "alert-123", ...args });
+
+      expect(result).toEqual(errorResult(message));
+      expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
   });
 
@@ -1267,26 +1278,26 @@ describe("MCP server", () => {
     it.each([
       { tool: "get_alert", path: "/accounts/test-account/alerts/1%2F..%2Fx%3Fy%3D%23z" },
       { tool: "update_alert", path: "/accounts/test-account/alerts/1%2F..%2Fx%3Fy%3D%23z" },
-      { tool: "pause_alert", path: "/accounts/test-account/alerts/1%2F..%2Fx%3Fy%3D%23z/pause" },
       {
-        tool: "unpause_alert",
-        path: "/accounts/test-account/alerts/1%2F..%2Fx%3Fy%3D%23z/unpause",
+        tool: "set_alert_paused",
+        args: { paused: true },
+        path: "/accounts/test-account/alerts/1%2F..%2Fx%3Fy%3D%23z/pause",
       },
       {
         tool: "search_mentions",
         path: "/accounts/test-account/alerts/1%2F..%2Fx%3Fy%3D%23z/mentions?limit=20",
       },
-    ])("$tool should keep the alert_id in a single path segment", async ({ tool, path }) => {
+    ])("$tool should keep the alert_id in a single path segment", async ({ tool, args, path }) => {
       mockApiClient.makeRequest.mockResolvedValue({});
 
-      await callTool(tool, { alert_id: "1/../x?y=#z" });
+      await callTool(tool, { alert_id: "1/../x?y=#z", ...args });
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledOnce();
       expect(mockApiClient.makeRequest.mock.calls[0][0]).toBe(path);
     });
 
     it.each(["", ".", ".."])("should reject alert_id %j", async (alert_id) => {
-      const result = await callTool("pause_alert", { alert_id });
+      const result = await callTool("set_alert_paused", { alert_id, paused: true });
 
       expect(result).toEqual(errorResult(`MCP error -32602: Invalid path segment: "${alert_id}"`));
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
