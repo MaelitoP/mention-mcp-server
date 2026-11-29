@@ -722,7 +722,7 @@ describe("MCP server", () => {
       { field: "excluded_keywords", value: ["spam"], type: "basic" },
       { field: "query_string", value: "nasa AND mars", type: "advanced" },
     ])("should send a $type query when only $field is passed", async ({ field, value, type }) => {
-      mockApiClient.makeRequest.mockResolvedValue({});
+      mockApiClient.makeRequest.mockResolvedValue({ alert: basicAlert });
 
       await callTool("update_alert", { alert_id: "alert-123", [field]: value });
 
@@ -732,17 +732,17 @@ describe("MCP server", () => {
       );
     });
 
-    it("should send no query when no query field is passed", async () => {
-      const updated = { alert: { id: "alert-123", name: "Renamed" } };
-      mockApiClient.makeRequest.mockResolvedValue(updated);
+    it("should send no query when no query field is passed and return the alert as get_alert does", async () => {
+      const update = { name: "Renamed", languages: ["de"] };
+      mockApiClient.makeRequest.mockResolvedValue({ alert: { ...basicAlert, ...update } });
 
-      const result = await callTool("update_alert", { alert_id: "alert-123", name: "Renamed" });
+      const result = await callTool("update_alert", { alert_id: basicAlert.id, ...update });
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
-        "/accounts/test-account/alerts/alert-123",
-        { method: "PUT", body: JSON.stringify({ name: "Renamed" }) }
+        `/accounts/test-account/alerts/${basicAlert.id}`,
+        { method: "PUT", body: JSON.stringify(update) }
       );
-      expect(result).toEqual(textResult(JSON.stringify(updated, null, 2)));
+      expect(result).toEqual(textResult(JSON.stringify({ ...basicAlertSettings, ...update })));
     });
 
     it.each(["included_keywords", "required_keywords", "excluded_keywords"])(
