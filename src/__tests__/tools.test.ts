@@ -1456,37 +1456,88 @@ describe("MCP server", () => {
     });
   });
 
-  describe("build-boolean-query prompt", () => {
-    it("should require instructions and include them in the message", async () => {
+  describe("weekly-brand-report prompt", () => {
+    it("should be the only prompt, requiring alerts and an optional period", async () => {
       const { prompts } = await client.listPrompts();
-      const { messages } = await client.getPrompt({
-        name: "build-boolean-query",
-        arguments: { instructions: "Mentions about NASA in English" },
-      });
 
       expect(prompts).toEqual([
         expect.objectContaining({
-          name: "build-boolean-query",
-          arguments: [expect.objectContaining({ name: "instructions", required: true })],
+          name: "weekly-brand-report",
+          title: "Weekly Brand Report",
+          arguments: [
+            expect.objectContaining({ name: "alerts", required: true }),
+            expect.objectContaining({ name: "period", required: false }),
+          ],
         }),
       ]);
+    });
+
+    it.each<{ args: Record<string, string>; line: string }>([
+      { args: { period: "2026-11-16 to 2026-11-22" }, line: "Period: 2026-11-16 to 2026-11-22." },
+      { args: {}, line: "Period: the 7 days ending today." },
+      { args: { period: " " }, line: "Period: the 7 days ending today." },
+    ])("should state the period and today's date for $args", async ({ args, line }) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      vi.setSystemTime(new Date("2026-11-29T23:30:00.000Z"));
+
+      const { messages } = await client.getPrompt({
+        name: "weekly-brand-report",
+        arguments: { alerts: "Example Corp, 123", ...args },
+      });
+
       expect(messages).toEqual([
         {
           role: "user",
           content: {
             type: "text",
-            text: expect.stringContaining("Mentions about NASA in English"),
+            text: expect.stringContaining(
+              `Write a brand report for these Mention alerts: Example Corp, 123.\n${line}\nToday is 2026-11-29 (UTC).\n`
+            ),
           },
         },
       ]);
     });
 
-    it("should reject a call without instructions as invalid params", async () => {
+    it("should name only tools and parameter values the read-only server lists", async () => {
+      const readOnlyClient = await connect(mockApiClient as unknown as MentionAPIClient, {
+        readOnly: true,
+      });
+      onTestFinished(() => readOnlyClient.close());
+      const { tools } = await readOnlyClient.listTools();
+      const { messages } = await client.getPrompt({
+        name: "weekly-brand-report",
+        arguments: { alerts: "123" },
+      });
+      const text = messages.map((m) => (m.content.type === "text" ? m.content.text : "")).join("");
+
+      for (const name of ["list_alerts", "get_alert_stats", "search_mentions"]) {
+        expect(text).toContain(name);
+        expect(tools.map((tool) => tool.name)).toContain(name);
+      }
+      for (const [name, param, value] of [
+        ["get_alert_stats", "interval", "P1D"],
+        ["search_mentions", "sort", "direct_reach"],
+        ["search_mentions", "sort", "domain_reach"],
+      ]) {
+        expect(text).toContain(`${param} ${value}`);
+        expect(tools.find((tool) => tool.name === name)?.inputSchema.properties?.[param]).toEqual(
+          expect.objectContaining({ enum: expect.arrayContaining([value]) })
+        );
+      }
+    });
+
+    it.each<{ args: Record<string, string>; message: RegExp }>([
+      { args: {}, message: /Required at alerts$/ },
+      { args: { alerts: " " }, message: /at least 1 character\(s\) at alerts$/ },
+    ])("should reject alerts $args as invalid params", async ({ args, message }) => {
       await expect(
-        client.getPrompt({ name: "build-boolean-query", arguments: {} })
+        client.getPrompt({ name: "weekly-brand-report", arguments: args })
       ).rejects.toMatchObject({
         code: ErrorCode.InvalidParams,
-        message: expect.stringMatching(/Required at instructions/),
+        message: expect.stringMatching(message),
       });
     });
   });

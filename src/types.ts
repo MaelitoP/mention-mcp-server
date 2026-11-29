@@ -232,11 +232,18 @@ export const SetAlertPausedArgsSchema = z.object({
   paused: z.boolean().describe("true pauses the alert, false resumes it"),
 });
 
-export const BuildBooleanQueryPromptArgsSchema = z.object({
-  instructions: z
+export const WeeklyBrandReportPromptArgsSchema = z.object({
+  alerts: z
     .string()
+    .trim()
+    .min(1)
+    .describe("Names or ids of the alerts to report on, separated by commas"),
+  period: z
+    .string()
+    .trim()
+    .optional()
     .describe(
-      "What the Boolean query should match, e.g., 'Mentions about NASA in English from the US or Canada'"
+      "Days to cover, e.g. 'last week' or '2026-11-16 to 2026-11-22'. Defaults to the 7 days ending today."
     ),
 });
 
@@ -468,7 +475,7 @@ export type Alert = z.infer<typeof AlertSchema>;
 export type CreateAlertArgs = z.infer<typeof CreateAlertArgsSchema>;
 export type UpdateAlertArgs = z.infer<typeof UpdateAlertArgsSchema>;
 export type SetAlertPausedArgs = z.infer<typeof SetAlertPausedArgsSchema>;
-export type BuildBooleanQueryPromptArgs = z.infer<typeof BuildBooleanQueryPromptArgsSchema>;
+export type WeeklyBrandReportPromptArgs = z.infer<typeof WeeklyBrandReportPromptArgsSchema>;
 export type SearchMentionsArgs = z.infer<typeof SearchMentionsArgsSchema>;
 export type MentionsResponse = z.infer<typeof MentionsResponseSchema>;
 export type GetAlertStatsArgs = z.infer<typeof GetAlertStatsArgsSchema>;
