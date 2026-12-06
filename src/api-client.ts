@@ -20,6 +20,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+function isTimeout(error: unknown): boolean {
+  return error instanceof Error && error.name === "TimeoutError";
+}
+
 export function httpStatus(error: unknown): number | undefined {
   return error instanceof ProtocolError &&
     isRecord(error.data) &&
@@ -79,6 +83,9 @@ function formatBooleanError(error: unknown): string {
 }
 
 function errorReason(body: unknown): string | undefined {
+  if (typeof body === "string") {
+    return body;
+  }
   if (!isRecord(body)) {
     return undefined;
   }
@@ -151,14 +158,23 @@ export class MentionAPIClient {
             statusText: response.statusText,
             responseBody: rawErrorData,
           });
-        } catch (parseError) {
-          logError("Mention API request failed - could not parse error response", {
-            requestId,
-            endpoint,
-            status: response.status,
-            statusText: response.statusText,
-            parseError: parseError instanceof Error ? parseError.message : String(parseError),
-          });
+        } catch (readError) {
+          if (isTimeout(readError)) {
+            logError("Mention API request timed out while reading the error response", readError, {
+              requestId,
+              endpoint,
+              status: response.status,
+              statusText: response.statusText,
+              timeout: this.config.requestTimeout,
+            });
+          } else {
+            logError("Mention API request failed - could not parse error response", readError, {
+              requestId,
+              endpoint,
+              status: response.status,
+              statusText: response.statusText,
+            });
+          }
         }
 
         if (response.status === 401) {
@@ -216,7 +232,7 @@ export class MentionAPIClient {
         throw error;
       }
 
-      if (error instanceof Error && error.name === "TimeoutError") {
+      if (isTimeout(error)) {
         const errorMsg = "Request timeout";
         logError(errorMsg, error, { requestId, endpoint, timeout: this.config.requestTimeout });
         throw new ProtocolError(ProtocolErrorCode.InternalError, errorMsg);
