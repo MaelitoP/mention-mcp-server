@@ -619,6 +619,17 @@ describe("MCP server", () => {
         summary: "required: launch; excluded: spam",
       },
       {
+        name: "a keyword that contains a separator or a double quote in double quotes",
+        query: {
+          type: "basic",
+          included_keywords: ["Smith, John", "acme", "Smith,John", "Doe,\nJane"],
+          required_keywords: ["a;b"],
+          excluded_keywords: ['"hi" \\o/'],
+        },
+        summary:
+          'included: "Smith, John", acme, Smith,John, "Doe, Jane"; required: "a;b"; excluded: "\\"hi\\" \\\\o/"',
+      },
+      {
         name: "an empty query as nothing",
         query: { type: "basic", included_keywords: [], required_keywords: [] },
         summary: undefined,
