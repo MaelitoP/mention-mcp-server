@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - `list_alerts` says that the cursor may be invalid or expired, and that listing again without it starts from the first page, when a call with `cursor` fails with HTTP 500, which is how the API answers a cursor it does not accept
+- A 401, 403 or 429 whose body is not JSON, such as an HTML error page, returns `Invalid API key`, `Access denied` or `Rate limit exceeded - please try again later`, as it does with a JSON body that gives no reason, instead of `HTTP <status>: <status text>`
 
 ## [1.5.0] - 2026-11-25
 
