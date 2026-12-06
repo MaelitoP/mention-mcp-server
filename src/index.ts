@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 
 import { MentionAPIClient } from "./api-client.js";
 import { loadConfig } from "./config.js";
@@ -24,18 +24,17 @@ function getPackageVersion(): string {
   }
 }
 
-async function main() {
+function main() {
   try {
     logInfo("Starting MCP server");
 
     const version = getPackageVersion();
     const config = loadConfig();
-    const server = createServer(new MentionAPIClient(config, version), version, {
-      readOnly: config.readOnly,
-    });
-    const transport = new StdioServerTransport();
+    const apiClient = new MentionAPIClient(config, version);
 
-    await server.connect(transport);
+    serveStdio(() => createServer(apiClient, version, { readOnly: config.readOnly }), {
+      onerror: (error) => logError("MCP server error", error),
+    });
   } catch (error) {
     logError("Failed to start MCP server", error);
     process.exit(1);
@@ -52,7 +51,4 @@ process.on("SIGTERM", () => {
   process.exit(0);
 });
 
-main().catch((error) => {
-  logError("Fatal error in main", error);
-  process.exit(1);
-});
+main();

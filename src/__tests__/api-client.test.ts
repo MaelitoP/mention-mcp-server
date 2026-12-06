@@ -1,4 +1,4 @@
-import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+import { ProtocolError, ProtocolErrorCode } from "@modelcontextprotocol/server";
 import { type MockedFunction, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MentionAPIClient } from "../api-client.js";
 import type { Config } from "../config.js";
@@ -66,7 +66,7 @@ describe("MentionAPIClient", () => {
       );
 
       await expect(client.makeRequest("/test")).rejects.toThrow(
-        new McpError(ErrorCode.InvalidRequest, "Invalid API key")
+        new ProtocolError(ProtocolErrorCode.InvalidRequest, "Invalid API key")
       );
     });
 
@@ -87,19 +87,19 @@ describe("MentionAPIClient", () => {
         label: "a 403 with an error field",
         status: 403,
         body: { error: planReason },
-        error: new McpError(ErrorCode.InvalidRequest, `Access denied: ${planReason}`),
+        error: new ProtocolError(ProtocolErrorCode.InvalidRequest, `Access denied: ${planReason}`),
       },
       {
         label: "a 403 with a message field",
         status: 403,
         body: { code: 403, message: planReason },
-        error: new McpError(ErrorCode.InvalidRequest, `Access denied: ${planReason}`),
+        error: new ProtocolError(ProtocolErrorCode.InvalidRequest, `Access denied: ${planReason}`),
       },
       {
         label: "a 403 without a reason",
         status: 403,
         body: {},
-        error: new McpError(ErrorCode.InvalidRequest, "Access denied"),
+        error: new ProtocolError(ProtocolErrorCode.InvalidRequest, "Access denied"),
       },
       {
         label: "a 400 with a field error",
@@ -113,8 +113,8 @@ describe("MentionAPIClient", () => {
             },
           },
         },
-        error: new McpError(
-          ErrorCode.InternalError,
+        error: new ProtocolError(
+          ProtocolErrorCode.InternalError,
           "Mention API Error (HTTP 400): from: This value is not valid.",
           { status: 400 }
         ),
@@ -128,8 +128,8 @@ describe("MentionAPIClient", () => {
             children: { alerts: { children: [[]] }, from: [], to: [] },
           },
         },
-        error: new McpError(
-          ErrorCode.InternalError,
+        error: new ProtocolError(
+          ProtocolErrorCode.InternalError,
           "Mention API Error (HTTP 400): This form should not contain extra fields.",
           { status: 400 }
         ),
@@ -152,8 +152,8 @@ describe("MentionAPIClient", () => {
           max_alerts_reached: false,
           boolean_errors: [],
         },
-        error: new McpError(
-          ErrorCode.InternalError,
+        error: new ProtocolError(
+          ProtocolErrorCode.InternalError,
           "Mention API Error (HTTP 400): query.type: Query type can not be changed\nquery.required_keywords: One keyword min.",
           { status: 400 }
         ),
@@ -178,8 +178,8 @@ describe("MentionAPIClient", () => {
           max_alerts_reached: false,
           boolean_errors: [syntaxError(1, 18), syntaxError(2, 5)],
         },
-        error: new McpError(
-          ErrorCode.InternalError,
+        error: new ProtocolError(
+          ProtocolErrorCode.InternalError,
           "Mention API Error (HTTP 400): Syntax error, unexpected EOF on line 1, column 18 (at line 1, column 18)\nSyntax error, unexpected EOF on line 2, column 5 (at line 2, column 5)\nname: This value should not be blank.",
           { status: 400 }
         ),
@@ -188,8 +188,8 @@ describe("MentionAPIClient", () => {
         label: "a 500 without a known reason",
         status: 500,
         body: { foo: 1 },
-        error: new McpError(
-          ErrorCode.InternalError,
+        error: new ProtocolError(
+          ProtocolErrorCode.InternalError,
           'HTTP 500: Internal Server Error - {"foo":1}',
           { status: 500 }
         ),
@@ -211,7 +211,10 @@ describe("MentionAPIClient", () => {
       );
 
       await expect(client.makeRequest("/test")).rejects.toThrow(
-        new McpError(ErrorCode.InternalError, "Rate limit exceeded - please try again later")
+        new ProtocolError(
+          ProtocolErrorCode.InternalError,
+          "Rate limit exceeded - please try again later"
+        )
       );
     });
 
@@ -219,7 +222,7 @@ describe("MentionAPIClient", () => {
       mockFetch.mockRejectedValue(new Error("Network error"));
 
       await expect(client.makeRequest("/test")).rejects.toThrow(
-        new McpError(ErrorCode.InternalError, "Network request failed: Network error")
+        new ProtocolError(ProtocolErrorCode.InternalError, "Network request failed: Network error")
       );
     });
 
@@ -236,7 +239,7 @@ describe("MentionAPIClient", () => {
       });
 
       await expect(slowClient.makeRequest("/test")).rejects.toThrow(
-        new McpError(ErrorCode.InternalError, "Request timeout")
+        new ProtocolError(ProtocolErrorCode.InternalError, "Request timeout")
       );
     });
   });

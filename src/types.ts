@@ -29,12 +29,14 @@ export const AccountDetailsResponseSchema = z.object({
 });
 
 export const LanguageSchema = z.record(
+  z.string(),
   z.object({
     name: z.string(),
   })
 );
 
 export const SourceSchema = z.record(
+  z.string(),
   z.object({
     name: z.string(),
     hidden: z.boolean(),
@@ -43,7 +45,7 @@ export const SourceSchema = z.record(
 
 export const AppDataResponseSchema = z.object({
   alert_languages: LanguageSchema.optional(),
-  alert_countries: z.record(z.string()).optional(),
+  alert_countries: z.record(z.string(), z.string()).optional(),
   alert_sources: SourceSchema.optional(),
 });
 

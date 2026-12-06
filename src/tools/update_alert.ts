@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { type MentionAPIClient, apiPath } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import { AlertResponseSchema, UpdateAlertArgsSchema } from "../types.js";
@@ -11,7 +11,7 @@ export function registerUpdateAlertTool(server: McpServer, apiClient: MentionAPI
       title: "Update Alert",
       description:
         "Update an existing alert with new criteria or settings and return it as get_alert does; a field the update empties is left out. An alert's query type is fixed at creation: included_keywords, required_keywords and excluded_keywords apply only to basic alerts, and query_string only to advanced alerts. Sending a field of the other type rejects the whole update; to change the query type, create a new alert with create_alert.",
-      inputSchema: UpdateAlertArgsSchema.shape,
+      inputSchema: UpdateAlertArgsSchema,
       annotations: {
         readOnlyHint: false,
         destructiveHint: true,

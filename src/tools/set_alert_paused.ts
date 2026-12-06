@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { type MentionAPIClient, apiPath } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import { SetAlertPausedArgsSchema } from "../types.js";
@@ -10,7 +10,7 @@ export function registerSetAlertPausedTool(server: McpServer, apiClient: Mention
       title: "Set Alert Paused",
       description:
         "Pause monitoring for an alert with paused true, or resume it with paused false. list_alerts and get_alert show whether an alert is paused.",
-      inputSchema: SetAlertPausedArgsSchema.shape,
+      inputSchema: SetAlertPausedArgsSchema,
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,

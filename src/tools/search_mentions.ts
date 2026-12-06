@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { type MentionAPIClient, apiPath } from "../api-client.js";
 import { logInfo } from "../logger.js";
@@ -129,7 +129,7 @@ export function registerSearchMentionsTool(server: McpServer, apiClient: Mention
       title: "Search Mentions",
       description:
         "Search an alert's mentions, newest first by default. Each mention has id, published_at, source, title, text, url, tone (-1 negative, 0 neutral, 1 positive), reach (direct reach of a social post, domain reach of a website), author, country, tags and children (number of related mentions, such as retweets); a field that is missing, empty or zero is left out. When more mentions match, the result has a next_page token that returns the following page.",
-      inputSchema: SearchMentionsArgsSchema.shape,
+      inputSchema: SearchMentionsArgsSchema,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ alert_id, limit, next_page, ...filters }) => {
