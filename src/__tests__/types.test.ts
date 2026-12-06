@@ -66,11 +66,6 @@ describe("Schema Validation", () => {
       expect(() => CreateAlertArgsSchema.parse({ ...minimal, color: "red" })).toThrow();
     });
 
-    it("should reject too many languages", () => {
-      const invalid = { ...minimal, languages: ["en", "fr", "de", "es", "it", "pt"] };
-      expect(() => CreateAlertArgsSchema.parse(invalid)).toThrow();
-    });
-
     it("should reject too many countries", () => {
       const invalid = { ...minimal, countries: ["US", "FR", "DE", "ES", "IT", "PT"] };
       expect(() => CreateAlertArgsSchema.parse(invalid)).toThrow();

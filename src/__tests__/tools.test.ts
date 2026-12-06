@@ -287,6 +287,46 @@ describe("MCP server", () => {
       expect(result).toEqual(errorResult(/Mention API Error \(HTTP 400\): Invalid alert$/));
     });
 
+    it.each([
+      {
+        tool: "create_alert",
+        args: { group_id: "group-1", name: "Example Corp", included_keywords: ["Example Corp"] },
+      },
+      { tool: "update_alert", args: { alert_id: "2000001" } },
+    ])(
+      "should send more than 5 languages with $tool and return the API's reason",
+      async ({ tool, args }) => {
+        const languages = ["en", "fr", "de", "es", "it", "pt"];
+        const realClient = await connectWithFetch(async (url) =>
+          String(url).endsWith("/accounts/me")
+            ? Response.json({
+                account: { id: "test-account", subscription: { advanced_query_access: true } },
+              })
+            : Response.json(
+                {
+                  form: {
+                    children: { languages: { errors: ["Too many languages for this plan."] } },
+                  },
+                },
+                { status: 400 }
+              )
+        );
+
+        const result = await realClient.callTool({
+          name: tool,
+          arguments: { ...args, languages },
+        });
+
+        expect(fetch).toHaveBeenLastCalledWith(
+          expect.stringMatching(/\/accounts\/test-account\/alerts(\/2000001)?$/),
+          expect.objectContaining({ body: expect.stringContaining(JSON.stringify(languages)) })
+        );
+        expect(result).toEqual(
+          errorResult("Mention API Error (HTTP 400): languages: Too many languages for this plan.")
+        );
+      }
+    );
+
     const alert = { id: "2000001", name: "A", query: { type: "basic", included_keywords: ["A"] } };
 
     it.each([
