@@ -5,8 +5,13 @@ import { type Alert, AlertsResponseSchema, ListAlertsArgsSchema } from "../types
 
 const MAX_QUERY_SUMMARY_LENGTH = 100;
 
+function formatKeyword(keyword: string) {
+  const collapsed = keyword.replace(/\s+/g, " ");
+  return /, |[;"]/.test(collapsed) ? JSON.stringify(collapsed) : collapsed;
+}
+
 function keywordClause(label: string, words: string[] | null | undefined) {
-  return words?.length ? `${label}: ${words.join(", ")}` : undefined;
+  return words?.length ? `${label}: ${words.map(formatKeyword).join(", ")}` : undefined;
 }
 
 function querySummary(query: Alert["query"]) {
