@@ -1532,6 +1532,187 @@ describe("MCP server", () => {
         ])}`
       );
     });
+
+    const statsResponse = (mentionsPerInterval: unknown) => ({
+      stats: { "alert-123": { alert_id: "alert-123", mentions_per_interval: mentionsPerInterval } },
+    });
+
+    const parsedText = (result: Awaited<ReturnType<typeof callTool>>) =>
+      JSON.parse((result.content as { text: string }[])[0].text);
+
+    it("should drop the 0 bucket on the last day of a P1W range and recompute avg and min", async () => {
+      mockApiClient.makeRequest.mockResolvedValue({
+        stats: {
+          "alert-456": {
+            alert_id: "alert-456",
+            mentions_per_interval: { avg: 0, max: 0, min: 0, total: 0, data: [] },
+          },
+          "alert-123": {
+            alert_id: "alert-123",
+            mentions_per_interval: {
+              avg: 30,
+              max: 60,
+              min: 0,
+              total: 120,
+              data: { "2026-11-02": 60, "2026-11-09": 0, "2026-11-16": 60, "2026-11-22": 0 },
+            },
+          },
+          "alert-789": {
+            alert_id: "alert-789",
+            mentions_per_interval: {
+              avg: 15,
+              max: 30,
+              min: 0,
+              total: 60,
+              data: { "2026-11-02": 20, "2026-11-09": 10, "2026-11-16": 30, "2026-11-22": 0 },
+            },
+          },
+        },
+      });
+
+      const result = await callTool("get_alert_stats", {
+        alerts: ["alert-456", "alert-123", "alert-789"],
+        from: "2026-11-04",
+        to: "2026-11-18",
+        interval: "P1W",
+      });
+
+      expect(parsedText(result)).toEqual({
+        stats: {
+          "alert-456": {
+            alert_id: "alert-456",
+            mentions_per_interval: { avg: 0, max: 0, min: 0, total: 0, data: [] },
+          },
+          "alert-123": {
+            alert_id: "alert-123",
+            mentions_per_interval: {
+              avg: 40,
+              max: 60,
+              min: 0,
+              total: 120,
+              data: { "2026-11-02": 60, "2026-11-09": 0, "2026-11-16": 60 },
+            },
+          },
+          "alert-789": {
+            alert_id: "alert-789",
+            mentions_per_interval: {
+              avg: 20,
+              max: 30,
+              min: 10,
+              total: 60,
+              data: { "2026-11-02": 20, "2026-11-09": 10, "2026-11-16": 30 },
+            },
+          },
+        },
+      });
+    });
+
+    it.each([
+      ["P1W", "2026-11-18", "2026-11-22"],
+      ["P1W", "2026-11-22", "2026-11-22"],
+      ["P1W", "2026-12-29", "2027-01-03"],
+      ["P1M", "2026-11-10", "2026-11-30"],
+      ["P1M", "2026-12-10", "2026-12-31"],
+      ["P1M", "2028-02-10", "2028-02-29"],
+    ])("should drop the 0 bucket of a %s range ending %s on %s", async (interval, to, rangeEnd) => {
+      mockApiClient.makeRequest.mockResolvedValue(
+        statsResponse({ avg: 0, max: 0, min: 0, total: 0, data: { [rangeEnd]: 0 } })
+      );
+
+      const result = await callTool("get_alert_stats", { alerts: ["alert-123"], to, interval });
+
+      expect(parsedText(result)).toEqual(
+        statsResponse({ avg: 0, max: 0, min: 0, total: 0, data: {} })
+      );
+    });
+
+    it.each([
+      {
+        case: "a P1D bucket of 0 on a Sunday that ends a month",
+        interval: "P1D",
+        from: "2026-05-30",
+        to: "2026-05-31",
+        response: statsResponse({
+          avg: 15,
+          max: 30,
+          min: 0,
+          total: 30,
+          data: { "2026-05-30": 30, "2026-05-31": 0 },
+        }),
+      },
+      {
+        case: "a P1W bucket of 0 before the last day",
+        interval: "P1W",
+        from: "2026-11-09",
+        to: "2026-11-22",
+        response: statsResponse({
+          avg: 25,
+          max: 50,
+          min: 0,
+          total: 50,
+          data: { "2026-11-09": 50, "2026-11-16": 0 },
+        }),
+      },
+      {
+        case: "a P1W bucket on the last day that is not 0",
+        interval: "P1W",
+        from: "2026-11-09",
+        to: "2026-11-22",
+        response: statsResponse({
+          avg: 30,
+          max: 50,
+          min: 10,
+          total: 60,
+          data: { "2026-11-16": 50, "2026-11-22": 10 },
+        }),
+      },
+      {
+        case: "P1W stats for a to that is not a calendar day",
+        interval: "P1W",
+        from: "2026-11-30",
+        to: "2026-11-32",
+        response: statsResponse({
+          avg: 25,
+          max: 50,
+          min: 0,
+          total: 50,
+          data: { "2026-11-30": 50, "2026-12-06": 0 },
+        }),
+      },
+      {
+        case: "P1W stats without buckets",
+        interval: "P1W",
+        from: "2026-11-09",
+        to: "2026-11-22",
+        response: statsResponse({ avg: 0, max: 0, min: 0, total: 0, data: [] }),
+      },
+      {
+        case: "P1W stats without mentions_per_interval",
+        interval: "P1W",
+        from: "2026-11-09",
+        to: "2026-11-22",
+        response: { stats: { "alert-123": { alert_id: "alert-123" } } },
+      },
+      {
+        case: "a P1W response without stats",
+        interval: "P1W",
+        from: "2026-11-09",
+        to: "2026-11-22",
+        response: {},
+      },
+    ])("should return $case as is", async ({ interval, from, to, response }) => {
+      const expected = textResult(JSON.stringify(response));
+      mockApiClient.makeRequest.mockResolvedValue(response);
+
+      const result = await callTool("get_alert_stats", {
+        alerts: ["alert-123"],
+        from,
+        to,
+        interval,
+      });
+
+      expect(result).toEqual(expected);
+    });
   });
 
   describe("set_alert_paused", () => {
