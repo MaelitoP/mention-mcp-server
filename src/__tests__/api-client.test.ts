@@ -66,7 +66,7 @@ describe("MentionAPIClient", () => {
       );
 
       await expect(client.makeRequest("/test")).rejects.toThrow(
-        new ProtocolError(ProtocolErrorCode.InvalidRequest, "Invalid API key")
+        new ProtocolError(ProtocolErrorCode.InvalidRequest, "Invalid API key", { status: 401 })
       );
     });
 
@@ -87,19 +87,25 @@ describe("MentionAPIClient", () => {
         label: "a 403 with an error field",
         status: 403,
         body: { error: planReason },
-        error: new ProtocolError(ProtocolErrorCode.InvalidRequest, `Access denied: ${planReason}`),
+        error: new ProtocolError(ProtocolErrorCode.InvalidRequest, `Access denied: ${planReason}`, {
+          status: 403,
+        }),
       },
       {
         label: "a 403 with a message field",
         status: 403,
         body: { code: 403, message: planReason },
-        error: new ProtocolError(ProtocolErrorCode.InvalidRequest, `Access denied: ${planReason}`),
+        error: new ProtocolError(ProtocolErrorCode.InvalidRequest, `Access denied: ${planReason}`, {
+          status: 403,
+        }),
       },
       {
         label: "a 403 without a reason",
         status: 403,
         body: {},
-        error: new ProtocolError(ProtocolErrorCode.InvalidRequest, "Access denied"),
+        error: new ProtocolError(ProtocolErrorCode.InvalidRequest, "Access denied", {
+          status: 403,
+        }),
       },
       {
         label: "a 400 with a field error",
@@ -213,10 +219,57 @@ describe("MentionAPIClient", () => {
       await expect(client.makeRequest("/test")).rejects.toThrow(
         new ProtocolError(
           ProtocolErrorCode.InternalError,
-          "Rate limit exceeded - please try again later"
+          "Rate limit exceeded - please try again later",
+          { status: 429 }
         )
       );
     });
+
+    it.each([
+      {
+        status: 401,
+        statusText: "Unauthorized",
+        error: new ProtocolError(ProtocolErrorCode.InvalidRequest, "Invalid API key", {
+          status: 401,
+        }),
+      },
+      {
+        status: 403,
+        statusText: "Forbidden",
+        error: new ProtocolError(ProtocolErrorCode.InvalidRequest, "Access denied", {
+          status: 403,
+        }),
+      },
+      {
+        status: 429,
+        statusText: "Too Many Requests",
+        error: new ProtocolError(
+          ProtocolErrorCode.InternalError,
+          "Rate limit exceeded - please try again later",
+          { status: 429 }
+        ),
+      },
+      {
+        status: 502,
+        statusText: "Bad Gateway",
+        error: new ProtocolError(ProtocolErrorCode.InternalError, "HTTP 502: Bad Gateway", {
+          status: 502,
+        }),
+      },
+    ])(
+      "should describe a $status whose body is not JSON",
+      async ({ status, statusText, error }) => {
+        mockFetch.mockResolvedValue(
+          new Response("<html><body><h1>Error</h1></body></html>", {
+            status,
+            statusText,
+            headers: { "Content-Type": "text/html" },
+          })
+        );
+
+        await expect(client.makeRequest("/test")).rejects.toThrow(error);
+      }
+    );
 
     it("should handle network errors", async () => {
       mockFetch.mockRejectedValue(new Error("Network error"));

@@ -126,9 +126,11 @@ export class MentionAPIClient {
 
       if (!response.ok) {
         let rawErrorData: unknown;
+        let isJson = false;
 
         try {
           rawErrorData = await response.json();
+          isJson = true;
           logError("API response error", {
             requestId,
             endpoint,
@@ -144,27 +146,33 @@ export class MentionAPIClient {
             statusText: response.statusText,
             parseError: parseError instanceof Error ? parseError.message : String(parseError),
           });
-          throw new ProtocolError(
-            ProtocolErrorCode.InternalError,
-            `HTTP ${response.status}: ${response.statusText}`,
-            { status: response.status }
-          );
         }
 
         if (response.status === 401) {
-          throw new ProtocolError(ProtocolErrorCode.InvalidRequest, "Invalid API key");
+          throw new ProtocolError(ProtocolErrorCode.InvalidRequest, "Invalid API key", {
+            status: response.status,
+          });
         }
         const reason = errorReason(rawErrorData);
         if (response.status === 403) {
           throw new ProtocolError(
             ProtocolErrorCode.InvalidRequest,
-            reason ? `Access denied: ${reason}` : "Access denied"
+            reason ? `Access denied: ${reason}` : "Access denied",
+            { status: response.status }
           );
         }
         if (response.status === 429) {
           throw new ProtocolError(
             ProtocolErrorCode.InternalError,
-            "Rate limit exceeded - please try again later"
+            "Rate limit exceeded - please try again later",
+            { status: response.status }
+          );
+        }
+        if (!isJson) {
+          throw new ProtocolError(
+            ProtocolErrorCode.InternalError,
+            `HTTP ${response.status}: ${response.statusText}`,
+            { status: response.status }
           );
         }
 
