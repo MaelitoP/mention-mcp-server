@@ -1,7 +1,9 @@
 import { ProtocolError, ProtocolErrorCode } from "@modelcontextprotocol/server";
 import { afterEach, beforeEach, describe, expect, it, type MockedFunction, vi } from "vitest";
-import { MentionAPIClient } from "../api-client.js";
+import { z } from "zod";
+import { MentionAPIClient, parseResponse } from "../api-client.js";
 import type { Config } from "../config.js";
+import { logError } from "../logger.js";
 
 const mockFetch = vi.fn() as MockedFunction<typeof fetch>;
 global.fetch = mockFetch;
@@ -24,6 +26,7 @@ describe("MentionAPIClient", () => {
       readOnly: false,
     };
     client = new MentionAPIClient(config, "1.2.3");
+    vi.clearAllMocks();
     mockFetch.mockReset();
   });
 
@@ -271,6 +274,27 @@ describe("MentionAPIClient", () => {
       }
     );
 
+    it("should describe a 200 whose body is not JSON as an unexpected response", async () => {
+      mockFetch.mockResolvedValue(
+        new Response("<html><body>OK</body></html>", {
+          headers: { "Content-Type": "text/html" },
+        })
+      );
+
+      await expect(client.makeRequest("/test")).rejects.toThrow(
+        new ProtocolError(
+          ProtocolErrorCode.InternalError,
+          "The Mention API returned an unexpected response: the body is not JSON",
+          { status: 200 }
+        )
+      );
+      expect(logError).toHaveBeenCalledWith(
+        "The Mention API returned an unexpected response: the body is not JSON",
+        expect.any(SyntaxError),
+        expect.objectContaining({ endpoint: "/test", status: 200 })
+      );
+    });
+
     it("should handle network errors", async () => {
       mockFetch.mockRejectedValue(new Error("Network error"));
 
@@ -337,6 +361,51 @@ describe("MentionAPIClient", () => {
       vi.advanceTimersByTime(1);
       await client.getAccountInfo();
       expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("should report an account with an unexpected field", async () => {
+      mockFetch.mockResolvedValue(
+        Response.json({ account: { id: 1, subscription: { advanced_query_access: true } } })
+      );
+
+      await expect(client.getAccountInfo()).rejects.toThrow(
+        new ProtocolError(
+          ProtocolErrorCode.InternalError,
+          "The Mention API returned an unexpected account (account.id)"
+        )
+      );
+    });
+  });
+
+  describe("parseResponse", () => {
+    const ItemsSchema = z.object({ items: z.array(z.object({ id: z.string() })) });
+
+    it("should name the first unexpected field and log every issue", () => {
+      expect(() =>
+        parseResponse(ItemsSchema, { items: [{ id: "a" }, { id: 1 }, {}] }, "item list")
+      ).toThrow(
+        new ProtocolError(
+          ProtocolErrorCode.InternalError,
+          "The Mention API returned an unexpected item list (items.1.id)"
+        )
+      );
+      expect(logError).toHaveBeenCalledWith(
+        "Unexpected Mention API response",
+        [
+          expect.objectContaining({ path: ["items", 1, "id"] }),
+          expect.objectContaining({ path: ["items", 2, "id"] }),
+        ],
+        { what: "item list" }
+      );
+    });
+
+    it("should name no field when the whole response is unexpected", () => {
+      expect(() => parseResponse(ItemsSchema, null, "item list")).toThrow(
+        new ProtocolError(
+          ProtocolErrorCode.InternalError,
+          "The Mention API returned an unexpected item list"
+        )
+      );
     });
   });
 

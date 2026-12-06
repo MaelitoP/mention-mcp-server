@@ -43,6 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `list_alerts` says that the cursor may be invalid or expired, and that listing again without it starts from the first page, when a call with `cursor` fails with HTTP 500, which is how the API answers a cursor it does not accept
 - A 401, 403 or 429 whose body is not JSON, such as an HTML error page, returns `Invalid API key`, `Access denied` or `Rate limit exceeded - please try again later`, as it does with a JSON body that gives no reason, instead of `HTTP <status>: <status text>`
 - `create_alert` sends `block_self: false` when `monitored_website` is passed without `block_self`, which the API documentation marks as required alongside `domain`, and says in the `block_self` description that `false` is the default
+- A response with an unexpected shape to `get_account`, `list_alerts`, `get_alert`, `create_alert`, `update_alert` or `search_mentions`, or to the account lookup the other tools make first, returns an error that says the Mention API returned something unexpected and names the first unexpected field, such as `The Mention API returned an unexpected alert list (alerts.1.id)`, and the server logs every field error, instead of returning a JSON list of zod issues and logging nothing
+- A successful response whose body is not JSON returns `The Mention API returned an unexpected response: the body is not JSON` instead of `Network request failed: …`
 
 ## [1.5.0] - 2026-11-25
 

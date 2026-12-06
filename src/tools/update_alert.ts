@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { apiPath, type MentionAPIClient } from "../api-client.js";
+import { apiPath, type MentionAPIClient, parseResponse } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import { AlertResponseSchema, UpdateAlertArgsSchema } from "../types.js";
 import { alertSettings } from "./get_alert.js";
@@ -57,11 +57,13 @@ export function registerUpdateAlertTool(server: McpServer, apiClient: MentionAPI
         };
       }
 
-      const data = AlertResponseSchema.parse(
+      const data = parseResponse(
+        AlertResponseSchema,
         await apiClient.makeRequest(apiPath`/accounts/${accountId}/alerts/${alert_id}`, {
           method: "PUT",
           body: JSON.stringify(requestBody),
-        })
+        }),
+        "alert"
       );
 
       logInfo("Alert updated", { accountId, alertId: alert_id });

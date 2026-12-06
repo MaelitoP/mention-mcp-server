@@ -287,6 +287,55 @@ describe("MCP server", () => {
       expect(result).toEqual(errorResult(/Mention API Error \(HTTP 400\): Invalid alert$/));
     });
 
+    const alert = { id: "2000001", name: "A", query: { type: "basic", included_keywords: ["A"] } };
+
+    it.each([
+      {
+        name: "one malformed alert of list_alerts",
+        tool: "list_alerts",
+        args: {},
+        response: { alerts: [alert, { ...alert, id: 2000002 }] },
+        error: "The Mention API returned an unexpected alert list (alerts.1.id)",
+      },
+      {
+        name: "the alert of get_alert",
+        tool: "get_alert",
+        args: { alert_id: alert.id },
+        response: { alert: { ...alert, name: null } },
+        error: "The Mention API returned an unexpected alert (alert.name)",
+      },
+      {
+        name: "the alert of create_alert",
+        tool: "create_alert",
+        args: { group_id: "group-1", name: "A", included_keywords: ["A"] },
+        response: { alert: { id: alert.id, name: "A" } },
+        error: "The Mention API returned an unexpected alert (alert.query)",
+      },
+      {
+        name: "an empty response to update_alert",
+        tool: "update_alert",
+        args: { alert_id: alert.id, name: "B" },
+        response: null,
+        error: "The Mention API returned an unexpected alert",
+      },
+      {
+        name: "one malformed mention of search_mentions",
+        tool: "search_mentions",
+        args: { alert_id: alert.id },
+        response: { mentions: [{ id: "m1" }, { id: 2 }] },
+        error: "The Mention API returned an unexpected mention list (mentions.1.id)",
+      },
+    ])(
+      "should report $name as an unexpected API response",
+      async ({ tool, args, response, error }) => {
+        mockApiClient.makeRequest.mockResolvedValue(response);
+
+        const result = await callTool(tool, args);
+
+        expect(result).toEqual(errorResult(error));
+      }
+    );
+
     it("should reject an unknown tool as invalid params", async () => {
       await expect(callTool("unknown_tool", {})).rejects.toMatchObject({
         code: ProtocolErrorCode.InvalidParams,
@@ -384,6 +433,35 @@ describe("MCP server", () => {
       expect(result).toEqual(
         textResult(JSON.stringify({ account_id: "account-1", advanced_query_access: false }))
       );
+    });
+
+    const account = { account: { id: "account-1", subscription: { advanced_query_access: true } } };
+
+    it.each([
+      {
+        name: "the account",
+        responses: {
+          "/accounts/me": { account: { id: "account-1", subscription: {} } },
+          "/app/data": {},
+        },
+        error:
+          "The Mention API returned an unexpected account (account.subscription.advanced_query_access)",
+      },
+      {
+        name: "the languages, countries and sources",
+        responses: {
+          "/accounts/me": account,
+          "/app/data": { alert_sources: { web: { name: "Web" } } },
+        },
+        error:
+          "The Mention API returned an unexpected list of languages, countries and sources (alert_sources.web.hidden)",
+      },
+    ])("should report $name as an unexpected API response", async ({ responses, error }) => {
+      mockResponses(responses);
+
+      const result = await callTool("get_account", {});
+
+      expect(result).toEqual(errorResult(error));
     });
   });
 

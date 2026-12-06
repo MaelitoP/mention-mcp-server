@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { apiPath, type MentionAPIClient } from "../api-client.js";
+import { apiPath, type MentionAPIClient, parseResponse } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import {
   type MentionsResponse,
@@ -153,7 +153,11 @@ export function registerSearchMentionsTool(server: McpServer, apiClient: Mention
       const query = new URLSearchParams(page.query);
       query.set("limit", String(apiLimit));
       const path = apiPath`/accounts/${accountId}/alerts/${alert_id}/mentions`;
-      const data = MentionsResponseSchema.parse(await apiClient.makeRequest(`${path}?${query}`));
+      const data = parseResponse(
+        MentionsResponseSchema,
+        await apiClient.makeRequest(`${path}?${query}`),
+        "mention list"
+      );
       const mentions = data.mentions.slice(page.offset ?? 0);
 
       const notes: string[] = [];

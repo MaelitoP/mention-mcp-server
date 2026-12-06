@@ -1,4 +1,5 @@
 import { ProtocolError, ProtocolErrorCode } from "@modelcontextprotocol/server";
+import type { ZodType } from "zod";
 import type { Config } from "./config.js";
 import { logDebug, logError } from "./logger.js";
 import type { AccountResponse } from "./types.js";
@@ -26,6 +27,19 @@ export function httpStatus(error: unknown): number | undefined {
     typeof error.data.status === "number"
     ? error.data.status
     : undefined;
+}
+
+export function parseResponse<T>(schema: ZodType<T>, data: unknown, what: string): T {
+  const result = schema.safeParse(data);
+  if (result.success) {
+    return result.data;
+  }
+  logError("Unexpected Mention API response", result.error.issues, { what });
+  const path = result.error.issues[0]?.path.map(String).join(".");
+  throw new ProtocolError(
+    ProtocolErrorCode.InternalError,
+    `The Mention API returned an unexpected ${what}${path ? ` (${path})` : ""}`
+  );
 }
 
 function asText(value: unknown): string {
@@ -186,7 +200,16 @@ export class MentionAPIClient {
       }
 
       const responseText = await response.text();
-      const responseData = responseText ? JSON.parse(responseText) : null;
+      let responseData: unknown;
+      try {
+        responseData = responseText ? JSON.parse(responseText) : null;
+      } catch (parseError) {
+        const errorMsg = "The Mention API returned an unexpected response: the body is not JSON";
+        logError(errorMsg, parseError, { requestId, endpoint, status: response.status });
+        throw new ProtocolError(ProtocolErrorCode.InternalError, errorMsg, {
+          status: response.status,
+        });
+      }
       logDebug("API request successful", { requestId, endpoint });
       return responseData;
     } catch (error) {
@@ -216,7 +239,7 @@ export class MentionAPIClient {
 
     try {
       const rawData = await this.makeRequest("/accounts/me");
-      const data = AccountResponseSchema.parse(rawData);
+      const data = parseResponse(AccountResponseSchema, rawData, "account");
 
       this.accountCache = data;
       this.accountCacheExpiry = now + this.accountCacheTTL;
