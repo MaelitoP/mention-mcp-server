@@ -103,6 +103,22 @@ describe("MentionAPIClient", () => {
         }),
       },
       {
+        label: "a 403 whose body is a JSON string",
+        status: 403,
+        body: planReason,
+        error: new ProtocolError(ProtocolErrorCode.InvalidRequest, `Access denied: ${planReason}`, {
+          status: 403,
+        }),
+      },
+      {
+        label: "a 403 whose body is an empty JSON string",
+        status: 403,
+        body: "",
+        error: new ProtocolError(ProtocolErrorCode.InvalidRequest, "Access denied", {
+          status: 403,
+        }),
+      },
+      {
         label: "a 403 without a reason",
         status: 403,
         body: {},
@@ -194,6 +210,16 @@ describe("MentionAPIClient", () => {
         ),
       },
       {
+        label: "a 500 whose body is a JSON string",
+        status: 500,
+        body: planReason,
+        error: new ProtocolError(
+          ProtocolErrorCode.InternalError,
+          `Mention API Error (HTTP 500): ${planReason}`,
+          { status: 500 }
+        ),
+      },
+      {
         label: "a 500 without a known reason",
         status: 500,
         body: { foo: 1 },
@@ -271,8 +297,34 @@ describe("MentionAPIClient", () => {
         );
 
         await expect(client.makeRequest("/test")).rejects.toThrow(error);
+        expect(logError).toHaveBeenCalledExactlyOnceWith(
+          "Mention API request failed - could not parse error response",
+          expect.any(SyntaxError),
+          expect.objectContaining({ endpoint: "/test", status })
+        );
       }
     );
+
+    it("should log a timeout while reading an error body as a timeout", async () => {
+      const timeout = new DOMException("The operation was aborted due to timeout", "TimeoutError");
+      mockFetch.mockResolvedValue(
+        new Response(new ReadableStream({ start: (controller) => controller.error(timeout) }), {
+          status: 500,
+          statusText: "Internal Server Error",
+        })
+      );
+
+      await expect(client.makeRequest("/test")).rejects.toThrow(
+        new ProtocolError(ProtocolErrorCode.InternalError, "HTTP 500: Internal Server Error", {
+          status: 500,
+        })
+      );
+      expect(logError).toHaveBeenCalledExactlyOnceWith(
+        "Mention API request timed out while reading the error response",
+        timeout,
+        expect.objectContaining({ endpoint: "/test", status: 500, timeout: 5000 })
+      );
+    });
 
     it("should describe a 200 whose body is not JSON as an unexpected response", async () => {
       mockFetch.mockResolvedValue(
