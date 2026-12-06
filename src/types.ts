@@ -221,8 +221,16 @@ export const UpdateAlertArgsSchema = z.object({
   languages: z
     .array(z.string())
     .optional()
-    .describe("Language codes to monitor. The plan sets how many an alert can have."),
-  countries: z.array(z.string()).optional().describe("Country codes to monitor"),
+    .describe(
+      "Language codes from get_account's languages. The plan sets how many an alert can have."
+    ),
+  countries: z
+    .array(z.string())
+    .max(5)
+    .optional()
+    .describe(
+      "Country codes from get_account's countries, at most 5: only mentions from these countries are tracked. Ignored on an advanced alert: use source_country: in query_string."
+    ),
   sources: z
     .array(z.string())
     .optional()

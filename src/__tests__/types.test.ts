@@ -65,11 +65,6 @@ describe("Schema Validation", () => {
       expect(() => CreateAlertArgsSchema.parse({ ...minimal, color: "red" })).toThrow();
     });
 
-    it("should reject too many countries", () => {
-      const invalid = { ...minimal, countries: ["US", "FR", "DE", "ES", "IT", "PT"] };
-      expect(() => CreateAlertArgsSchema.parse(invalid)).toThrow();
-    });
-
     it("should reject empty included_keywords", () => {
       expect(() => CreateAlertArgsSchema.parse({ ...minimal, included_keywords: [] })).toThrow();
     });
@@ -107,6 +102,23 @@ describe("Schema Validation", () => {
       const valid = { alert_id: "alert-123", sources: ["instagram"] };
       expect(UpdateAlertArgsSchema.parse(valid)).toEqual(valid);
     });
+  });
+
+  it.each([
+    {
+      name: "CreateAlertArgsSchema",
+      schema: CreateAlertArgsSchema,
+      args: { group_id: "group-123", name: "Test Alert", included_keywords: ["test"] },
+    },
+    {
+      name: "UpdateAlertArgsSchema",
+      schema: UpdateAlertArgsSchema,
+      args: { alert_id: "alert-123" },
+    },
+  ])("should accept 5 countries and reject 6 in $name", ({ schema, args }) => {
+    const countries = ["US", "FR", "DE", "ES", "IT"];
+    expect(() => schema.parse({ ...args, countries })).not.toThrow();
+    expect(() => schema.parse({ ...args, countries: [...countries, "PT"] })).toThrow();
   });
 
   describe("AppDataResponseSchema", () => {
