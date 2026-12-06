@@ -409,7 +409,12 @@ export const GetAlertStatsArgsSchema = z.object({
     .describe(
       "Bucket size: P1D (day), P1W (week, Monday to Sunday) or P1M (month). P1W and P1M widen the range to whole weeks or whole months."
     ),
-  favorite: z.boolean().optional().describe("Only include statistics based on favorite mentions"),
+  favorite: z
+    .boolean()
+    .optional()
+    .describe(
+      "true returns statistics on favorite mentions only. false or leaving it out covers every mention."
+    ),
   tones: z
     .array(z.number().int().min(-1).max(1))
     .optional()
