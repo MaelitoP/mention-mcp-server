@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/1.9.4/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -7,7 +7,15 @@
   },
   "files": {
     "ignoreUnknown": false,
-    "ignore": ["dist/", "node_modules/", "*.d.ts", ".claude/"]
+    "includes": [
+      "**",
+      "!**/dist",
+      "!**/node_modules",
+      "!**/*.d.ts",
+      "!**/.claude",
+      "!**/*.md",
+      "!**/*.yml"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -15,18 +23,33 @@
     "indentWidth": 2,
     "lineWidth": 100
   },
-  "organizeImports": {
-    "enabled": true
-  },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
       "style": {
-        "noParameterAssign": "off"
+        "noParameterAssign": "off",
+        "noInferrableTypes": "on",
+        "noUnusedTemplateLiteral": "on",
+        "noUselessElse": "on",
+        "useAsConstAssertion": "on",
+        "useDefaultParameterLast": "on",
+        "useEnumInitializers": "on",
+        "useNumberNamespace": "on",
+        "useSelfClosingElements": "on",
+        "useSingleVarDeclarator": "on"
       },
       "suspicious": {
-        "noExplicitAny": "warn"
+        "noExplicitAny": "warn",
+        "noVar": "on"
+      },
+      "complexity": {
+        "noForEach": "on",
+        "useWhile": "on"
+      },
+      "performance": {
+        "noDelete": "on"
       },
       "correctness": {
         "noUnusedVariables": "error"
@@ -35,7 +58,7 @@
   },
   "overrides": [
     {
-      "include": ["**/*.test.ts", "**/*.spec.ts"],
+      "includes": ["**/*.test.ts", "**/*.spec.ts"],
       "linter": {
         "rules": {
           "suspicious": {

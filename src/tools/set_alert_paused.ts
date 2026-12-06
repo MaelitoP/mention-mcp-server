@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { type MentionAPIClient, apiPath } from "../api-client.js";
+import { apiPath, type MentionAPIClient } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import { SetAlertPausedArgsSchema } from "../types.js";
 
