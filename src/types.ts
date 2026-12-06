@@ -8,10 +8,6 @@ export const GroupSchema = z.object({
 export const AccountResponseSchema = z.object({
   account: z.object({
     id: z.string(),
-    subscription: z.object({
-      advanced_query_access: z.boolean(),
-    }),
-    groups: z.array(GroupSchema).optional(),
   }),
 });
 
@@ -479,7 +475,6 @@ export const StatsResponseSchema = z.looseObject({
 
 export const MentionsPerIntervalSchema = z.looseObject({ data: z.record(z.string(), z.number()) });
 
-export type AccountResponse = z.infer<typeof AccountResponseSchema>;
 export type AppDataResponse = z.infer<typeof AppDataResponseSchema>;
 export type ListAlertsArgs = z.infer<typeof ListAlertsArgsSchema>;
 export type GetAlertArgs = z.infer<typeof GetAlertArgsSchema>;

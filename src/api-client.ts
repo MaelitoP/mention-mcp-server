@@ -2,7 +2,6 @@ import { ProtocolError, ProtocolErrorCode } from "@modelcontextprotocol/server";
 import type { ZodType } from "zod";
 import type { Config } from "./config.js";
 import { logDebug, logError } from "./logger.js";
-import type { AccountResponse } from "./types.js";
 import { AccountResponseSchema } from "./types.js";
 
 export function apiPath(strings: TemplateStringsArray, ...segments: string[]): string {
@@ -110,7 +109,7 @@ function errorReason(body: unknown): string | undefined {
 export class MentionAPIClient {
   private config: Config;
   private readonly userAgent: string;
-  private accountCache: AccountResponse | null = null;
+  private cachedAccountId: string | null = null;
   private accountCacheExpiry = 0;
   private readonly accountCacheTTL = 5 * 60 * 1000; // 5 minutes
 
@@ -229,31 +228,21 @@ export class MentionAPIClient {
     }
   }
 
-  async getAccountInfo(): Promise<AccountResponse> {
+  async getAccountId(): Promise<string> {
     const now = Date.now();
 
-    if (this.accountCache && now < this.accountCacheExpiry) {
-      logDebug("Using cached account info");
-      return this.accountCache;
+    if (this.cachedAccountId !== null && now < this.accountCacheExpiry) {
+      logDebug("Using cached account id");
+      return this.cachedAccountId;
     }
 
-    try {
-      const rawData = await this.makeRequest("/accounts/me");
-      const data = parseResponse(AccountResponseSchema, rawData, "account");
+    const rawData = await this.makeRequest("/accounts/me");
+    const { account } = parseResponse(AccountResponseSchema, rawData, "account");
 
-      this.accountCache = data;
-      this.accountCacheExpiry = now + this.accountCacheTTL;
+    this.cachedAccountId = account.id;
+    this.accountCacheExpiry = now + this.accountCacheTTL;
 
-      logDebug("Account info retrieved and cached", { accountId: data.account.id });
-      return data;
-    } catch (error) {
-      logError("Failed to get account info", error);
-      throw error;
-    }
-  }
-
-  async getAccountId(): Promise<string> {
-    const accountInfo = await this.getAccountInfo();
-    return accountInfo.account.id;
+    logDebug("Account id retrieved and cached", { accountId: account.id });
+    return account.id;
   }
 }

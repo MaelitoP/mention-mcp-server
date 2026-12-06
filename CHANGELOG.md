@@ -48,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `get_alert_stats` with `P1W` or `P1M` leaves out the bucket of 0 that the API adds to `mentions_per_interval` on the last day of the range (a Sunday with `P1W`, the last day of the month with `P1M`), and computes `avg` and `min` without it. The API counts that bucket, so `min` was 0 and `avg` too low
 - `list_alerts` puts a keyword that contains `, `, `;` or `"` in double quotes in the `query` summary, escaped as in JSON, so `["Smith, John", "acme"]` reads `included: "Smith, John", acme` instead of three keywords
 - `create_alert` and `update_alert` accept more than 5 `languages`: the plan sets how many an alert can have, the `languages` descriptions say so, and a call over the plan's limit returns the API's reason, instead of rejecting more than 5 with an input validation error
+- The tools other than `get_account` read only the account id from the account lookup they make first, so they no longer fail when the rest of the account is missing, `null` or shaped differently, such as `groups: null` or no `advanced_query_access`
 
 ## [1.5.0] - 2026-11-25
 

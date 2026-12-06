@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  AccountResponseSchema,
   AppDataResponseSchema,
   CreateAlertArgsSchema,
   GetAlertArgsSchema,
@@ -107,38 +106,6 @@ describe("Schema Validation", () => {
     it("should accept any source code", () => {
       const valid = { alert_id: "alert-123", sources: ["instagram"] };
       expect(UpdateAlertArgsSchema.parse(valid)).toEqual(valid);
-    });
-  });
-
-  describe("AccountResponseSchema", () => {
-    it("should validate account response", () => {
-      const valid = {
-        account: {
-          id: "account-123",
-          subscription: {
-            advanced_query_access: true,
-          },
-          groups: [
-            {
-              id: "group-1",
-              name: "Test Group",
-            },
-          ],
-        },
-      };
-      expect(() => AccountResponseSchema.parse(valid)).not.toThrow();
-    });
-
-    it("should validate without groups", () => {
-      const valid = {
-        account: {
-          id: "account-123",
-          subscription: {
-            advanced_query_access: false,
-          },
-        },
-      };
-      expect(() => AccountResponseSchema.parse(valid)).not.toThrow();
     });
   });
 

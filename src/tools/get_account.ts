@@ -13,7 +13,6 @@ export function registerGetAccountTool(server: McpServer, apiClient: MentionAPIC
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async () => {
-      // Not getAccountInfo(): its cache would return alert counts from before a create.
       const [rawAccount, rawAppData] = await Promise.all([
         apiClient.makeRequest("/accounts/me"),
         apiClient.makeRequest("/app/data"),
