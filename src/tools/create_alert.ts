@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import type { MentionAPIClient } from "../api-client.js";
+import { type MentionAPIClient, parseResponse } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import { AlertResponseSchema, CreateAlertArgsSchema } from "../types.js";
 import { alertSettings } from "./get_alert.js";
@@ -57,11 +57,13 @@ export function registerCreateAlertTool(server: McpServer, apiClient: MentionAPI
               monitored_website,
             };
 
-      const data = AlertResponseSchema.parse(
+      const data = parseResponse(
+        AlertResponseSchema,
         await apiClient.makeRequest(`/accounts/${accountId}/alerts`, {
           method: "POST",
           body: JSON.stringify({ ...requestData, query }),
-        })
+        }),
+        "alert"
       );
 
       logInfo("Alert created", {

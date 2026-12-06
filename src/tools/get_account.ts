@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import type { MentionAPIClient } from "../api-client.js";
+import { type MentionAPIClient, parseResponse } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import { AccountDetailsResponseSchema, AppDataResponseSchema } from "../types.js";
 
@@ -18,8 +18,12 @@ export function registerGetAccountTool(server: McpServer, apiClient: MentionAPIC
         apiClient.makeRequest("/accounts/me"),
         apiClient.makeRequest("/app/data"),
       ]);
-      const { account } = AccountDetailsResponseSchema.parse(rawAccount);
-      const appData = AppDataResponseSchema.parse(rawAppData);
+      const { account } = parseResponse(AccountDetailsResponseSchema, rawAccount, "account");
+      const appData = parseResponse(
+        AppDataResponseSchema,
+        rawAppData,
+        "list of languages, countries and sources"
+      );
 
       const languageEntries = Object.entries(appData.alert_languages ?? {}).map(
         ([code, language]) => [code, language.name] as const

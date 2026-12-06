@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { apiPath, type MentionAPIClient } from "../api-client.js";
+import { apiPath, type MentionAPIClient, parseResponse } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import { type Alert, AlertResponseSchema, GetAlertArgsSchema } from "../types.js";
 
@@ -46,8 +46,10 @@ export function registerGetAlertTool(server: McpServer, apiClient: MentionAPICli
     async ({ alert_id }) => {
       const accountId = await apiClient.getAccountId();
 
-      const data = AlertResponseSchema.parse(
-        await apiClient.makeRequest(apiPath`/accounts/${accountId}/alerts/${alert_id}`)
+      const data = parseResponse(
+        AlertResponseSchema,
+        await apiClient.makeRequest(apiPath`/accounts/${accountId}/alerts/${alert_id}`),
+        "alert"
       );
 
       logInfo("Alert retrieved", { accountId, alertId: alert_id });
