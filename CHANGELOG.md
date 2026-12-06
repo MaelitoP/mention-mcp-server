@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `create_alert` sends `block_self: false` when `monitored_website` is passed without `block_self`, which the API documentation marks as required alongside `domain`, and says in the `block_self` description that `false` is the default
 - A response with an unexpected shape to `get_account`, `list_alerts`, `get_alert`, `create_alert`, `update_alert` or `search_mentions`, or to the account lookup the other tools make first, returns an error that says the Mention API returned something unexpected and names the first unexpected field, such as `The Mention API returned an unexpected alert list (alerts.1.id)`, and the server logs every field error, instead of returning a JSON list of zod issues and logging nothing
 - A successful response whose body is not JSON returns `The Mention API returned an unexpected response: the body is not JSON` instead of `Network request failed: …`
+- **Breaking:** `get_alert_stats` with `P1W` or `P1M` leaves out the bucket of 0 that the API adds to `mentions_per_interval` on the last day of the range (a Sunday with `P1W`, the last day of the month with `P1M`), and computes `avg` and `min` without it. The API counts that bucket, so `min` was 0 and `avg` too low
 
 ## [1.5.0] - 2026-11-25
 

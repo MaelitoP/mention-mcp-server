@@ -1,7 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { MentionAPIClient } from "../api-client.js";
 import { logInfo } from "../logger.js";
-import { GetAlertStatsArgsSchema } from "../types.js";
+import {
+  type GetAlertStatsArgs,
+  GetAlertStatsArgsSchema,
+  MentionsPerIntervalSchema,
+  StatsResponseSchema,
+} from "../types.js";
 
 function todayIn(timeZone: string): string {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -18,6 +23,48 @@ function sixDaysBefore(day: string): string {
   return new Date(Date.parse(day) - 6 * 86_400_000).toISOString().slice(0, 10);
 }
 
+function widenedRangeEnd(to: string, interval: GetAlertStatsArgs["interval"]): string | undefined {
+  const day = new Date(`${to.slice(0, 10)}T00:00:00Z`);
+  switch (interval) {
+    case "P1D":
+      return undefined;
+    case "P1W":
+      day.setUTCDate(day.getUTCDate() + ((7 - day.getUTCDay()) % 7));
+      break;
+    case "P1M":
+      day.setUTCMonth(day.getUTCMonth() + 1, 0);
+      break;
+    default: {
+      const unreachable: never = interval;
+      return unreachable;
+    }
+  }
+  return Number.isNaN(day.getTime()) ? undefined : day.toISOString().slice(0, 10);
+}
+
+// P1W and P1M answers end with a 0 bucket keyed on the range's last day, which the API counts in
+// avg and min. max and total are kept: a 0 changes neither.
+function withoutRangeEndBucket(response: unknown, rangeEnd: string): unknown {
+  const parsed = StatsResponseSchema.safeParse(response);
+  if (!parsed.success) return response;
+  for (const alertStats of Object.values(parsed.data.stats)) {
+    const { success, data: mentionsPerInterval } = MentionsPerIntervalSchema.safeParse(
+      alertStats.mentions_per_interval
+    );
+    if (!success || mentionsPerInterval.data[rangeEnd] !== 0) continue;
+    const buckets = Object.entries(mentionsPerInterval.data).filter(([day]) => day !== rangeEnd);
+    const counts = buckets.map(([, count]) => count);
+    const sum = counts.reduce((total, count) => total + count, 0);
+    alertStats.mentions_per_interval = {
+      ...mentionsPerInterval,
+      data: Object.fromEntries(buckets),
+      avg: counts.length === 0 ? 0 : sum / counts.length,
+      min: counts.length === 0 ? 0 : Math.min(...counts),
+    };
+  }
+  return parsed.data;
+}
+
 export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionAPIClient) {
   server.registerTool(
     "get_alert_stats",
@@ -31,6 +78,7 @@ export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionA
     async (args) => {
       const to = args.to ?? `${todayIn(args.timezone ?? "UTC")}T23:59:59.0`;
       const from = args.from ?? `${sixDaysBefore(to.slice(0, 10))}T00:00:00.0`;
+      const rangeEnd = widenedRangeEnd(to, args.interval);
 
       const accountId = await apiClient.getAccountId();
 
@@ -86,7 +134,8 @@ export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionA
       const queryString = searchParams.toString();
       const endpoint = `/accounts/${accountId}/stats${queryString ? `?${queryString}` : ""}`;
 
-      const data = await apiClient.makeRequest(endpoint);
+      const response = await apiClient.makeRequest(endpoint);
+      const data = rangeEnd === undefined ? response : withoutRangeEndBucket(response, rangeEnd);
 
       logInfo("Alert statistics fetched successfully", {
         accountId,

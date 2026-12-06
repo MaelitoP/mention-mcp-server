@@ -471,6 +471,12 @@ export const GetAlertStatsArgsSchema = z.object({
     ),
 });
 
+export const StatsResponseSchema = z.looseObject({
+  stats: z.record(z.string(), z.looseObject({})),
+});
+
+export const MentionsPerIntervalSchema = z.looseObject({ data: z.record(z.string(), z.number()) });
+
 export type AccountResponse = z.infer<typeof AccountResponseSchema>;
 export type AppDataResponse = z.infer<typeof AppDataResponseSchema>;
 export type ListAlertsArgs = z.infer<typeof ListAlertsArgsSchema>;
