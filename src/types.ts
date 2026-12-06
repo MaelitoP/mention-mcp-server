@@ -162,10 +162,9 @@ export const CreateAlertArgsSchema = z.object({
     ),
   languages: z
     .array(z.string())
-    .max(5)
     .default(["en"])
     .describe(
-      'Language codes from get_account\'s languages, at most 5. Defaults to ["en"]. On an advanced alert they apply only to monitored pages and review pages: filter mentions by language with lang: in query_string.'
+      'Language codes from get_account\'s languages. The plan sets how many an alert can have. Defaults to ["en"]. On an advanced alert they apply only to monitored pages and review pages: filter mentions by language with lang: in query_string.'
     ),
   countries: z
     .array(z.string())
@@ -223,7 +222,10 @@ export const UpdateAlertArgsSchema = z.object({
     .describe(
       "Advanced query string. Advanced alerts only. Cannot be combined with included_keywords, required_keywords or excluded_keywords."
     ),
-  languages: z.array(z.string()).max(5).optional().describe("Language codes to monitor (max 5)"),
+  languages: z
+    .array(z.string())
+    .optional()
+    .describe("Language codes to monitor. The plan sets how many an alert can have."),
   countries: z.array(z.string()).optional().describe("Country codes to monitor"),
   sources: z
     .array(z.string())
