@@ -1,6 +1,5 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { ErrorCode } from "@modelcontextprotocol/sdk/types.js";
+import { Client, InMemoryTransport, ProtocolErrorCode } from "@modelcontextprotocol/client";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { type Mock, afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { MentionAPIClient } from "../api-client.js";
 import { createServer } from "../server.js";
@@ -96,6 +95,34 @@ describe("MCP server", () => {
 
   it("should return server instructions at initialisation", () => {
     expect(client.getInstructions()).toContain("Call get_account first.");
+  });
+
+  it.each([
+    { mode: "legacy" as const, version: "2025-11-25" },
+    { mode: { pin: "2026-07-28" }, version: "2026-07-28" },
+  ])("should serve a $version client over serveStdio", async ({ mode, version }) => {
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const handle = serveStdio(
+      () =>
+        createServer(mockApiClient as unknown as MentionAPIClient, "1.0.0", { readOnly: false }),
+      { transport: serverTransport }
+    );
+    onTestFinished(() => handle.close());
+    const eraClient = new Client(
+      { name: "test-client", version: "1.0.0" },
+      { versionNegotiation: { mode } }
+    );
+    await eraClient.connect(clientTransport);
+    onTestFinished(() => eraClient.close());
+    mockApiClient.makeRequest.mockResolvedValue(null);
+
+    const result = await eraClient.callTool({
+      name: "set_alert_paused",
+      arguments: { alert_id: "alert-123", paused: true },
+    });
+
+    expect(eraClient.getNegotiatedProtocolVersion()).toBe(version);
+    expect(result).toMatchObject(textResult("Alert alert-123 paused."));
   });
 
   describe("tools/list", () => {
@@ -238,7 +265,9 @@ describe("MCP server", () => {
       const result = await callTool("get_alert", {});
 
       expect(result).toEqual(
-        errorResult(/Invalid arguments for tool get_alert: Required at alert_id/)
+        errorResult(
+          "Input validation error: Invalid arguments for tool get_alert: alert_id: Invalid input: expected string, received undefined"
+        )
       );
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
@@ -253,10 +282,11 @@ describe("MCP server", () => {
       expect(result).toEqual(errorResult(/Mention API Error \(HTTP 400\): Invalid alert$/));
     });
 
-    it("should return an unknown tool as an error result", async () => {
-      expect(await callTool("unknown_tool", {})).toEqual(
-        errorResult(/Tool unknown_tool not found/)
-      );
+    it("should reject an unknown tool as invalid params", async () => {
+      await expect(callTool("unknown_tool", {})).rejects.toMatchObject({
+        code: ProtocolErrorCode.InvalidParams,
+        message: "Tool unknown_tool not found",
+      });
     });
   });
 
@@ -528,7 +558,7 @@ describe("MCP server", () => {
         status: 500,
         statusText: "Internal Server Error",
         error:
-          "MCP error -32603: HTTP 500: Internal Server Error\nThe cursor may be invalid or expired: call list_alerts without cursor to start again from the first page.",
+          "HTTP 500: Internal Server Error\nThe cursor may be invalid or expired: call list_alerts without cursor to start again from the first page.",
       },
       {
         name: "keep the message of a 500 without cursor",
@@ -536,7 +566,7 @@ describe("MCP server", () => {
         failingPath: "/alerts",
         status: 500,
         statusText: "Internal Server Error",
-        error: "MCP error -32603: HTTP 500: Internal Server Error",
+        error: "HTTP 500: Internal Server Error",
       },
       {
         name: "keep the message of another error with cursor",
@@ -544,7 +574,7 @@ describe("MCP server", () => {
         failingPath: "/alerts",
         status: 502,
         statusText: "Bad Gateway",
-        error: "MCP error -32603: HTTP 502: Bad Gateway",
+        error: "HTTP 502: Bad Gateway",
       },
       {
         name: "keep the message of a 500 on the account with cursor",
@@ -552,7 +582,7 @@ describe("MCP server", () => {
         failingPath: "/accounts/me",
         status: 500,
         statusText: "Internal Server Error",
-        error: "MCP error -32603: HTTP 500: Internal Server Error",
+        error: "HTTP 500: Internal Server Error",
       },
     ])("should $name", async ({ args, failingPath, status, statusText, error }) => {
       const realClient = await connectWithFetch(async (url) =>
@@ -743,6 +773,17 @@ describe("MCP server", () => {
         { method: "PUT", body: JSON.stringify(update) }
       );
       expect(result).toEqual(textResult(JSON.stringify({ ...basicAlertSettings, ...update })));
+    });
+
+    it("should not send a parameter the tool does not declare", async () => {
+      mockApiClient.makeRequest.mockResolvedValue({ alert: basicAlert });
+
+      await callTool("update_alert", { alert_id: basicAlert.id, name: "Renamed", bogus: 1 });
+
+      expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
+        `/accounts/test-account/alerts/${basicAlert.id}`,
+        { method: "PUT", body: JSON.stringify({ name: "Renamed" }) }
+      );
     });
 
     it.each(["included_keywords", "required_keywords", "excluded_keywords"])(
@@ -1104,7 +1145,11 @@ describe("MCP server", () => {
         from: "2026-11-01T08:00:00",
       });
 
-      expect(result).toEqual(errorResult(/Expected a date .* at from$/));
+      expect(result).toEqual(
+        errorResult(
+          /: from: Expected a date \(2026-11-01\) or a date-time with Z or an offset \(2026-11-01T08:00:00\+01:00\)$/
+        )
+      );
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
 
@@ -1340,14 +1385,20 @@ describe("MCP server", () => {
         from: "2026-11-01T00:00:00+01:00",
       });
 
-      expect(result).toEqual(errorResult(/Expected a date .* at from$/));
+      expect(result).toEqual(
+        errorResult(
+          /: from: Expected a date \(2026-11-01\) or a date-time \(2026-11-01T08:00:00\), optionally ending in Z$/
+        )
+      );
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
 
     it("should reject a call without interval", async () => {
       const result = await callTool("get_alert_stats", { alerts: ["alert-123"] });
 
-      expect(result).toEqual(errorResult(/Required at interval$/));
+      expect(result).toEqual(
+        errorResult(/: interval: Invalid option: expected one of "P1D"\|"P1W"\|"P1M"$/)
+      );
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
 
@@ -1416,8 +1467,11 @@ describe("MCP server", () => {
     );
 
     it.each([
-      { args: {}, message: /Required at paused$/ },
-      { args: { paused: "false" }, message: /Expected boolean, received string at paused$/ },
+      { args: {}, message: /: paused: Invalid input: expected boolean, received undefined$/ },
+      {
+        args: { paused: "false" },
+        message: /: paused: Invalid input: expected boolean, received string$/,
+      },
     ])("should reject $args", async ({ args, message }) => {
       const result = await callTool("set_alert_paused", { alert_id: "alert-123", ...args });
 
@@ -1451,7 +1505,7 @@ describe("MCP server", () => {
     it.each(["", ".", ".."])("should reject alert_id %j", async (alert_id) => {
       const result = await callTool("set_alert_paused", { alert_id, paused: true });
 
-      expect(result).toEqual(errorResult(`MCP error -32602: Invalid path segment: "${alert_id}"`));
+      expect(result).toEqual(errorResult(`Invalid path segment: "${alert_id}"`));
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
   });
@@ -1530,13 +1584,16 @@ describe("MCP server", () => {
     });
 
     it.each<{ args: Record<string, string>; message: RegExp }>([
-      { args: {}, message: /Required at alerts$/ },
-      { args: { alerts: " " }, message: /at least 1 character\(s\) at alerts$/ },
+      { args: {}, message: /: alerts: Invalid input: expected string, received undefined$/ },
+      {
+        args: { alerts: " " },
+        message: /: alerts: Too small: expected string to have >=1 characters$/,
+      },
     ])("should reject alerts $args as invalid params", async ({ args, message }) => {
       await expect(
         client.getPrompt({ name: "weekly-brand-report", arguments: args })
       ).rejects.toMatchObject({
-        code: ErrorCode.InvalidParams,
+        code: ProtocolErrorCode.InvalidParams,
         message: expect.stringMatching(message),
       });
     });

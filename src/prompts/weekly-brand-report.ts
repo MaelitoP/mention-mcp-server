@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { WeeklyBrandReportPromptArgsSchema } from "../types.js";
 
 export function registerWeeklyBrandReportPrompt(server: McpServer) {
@@ -8,7 +8,7 @@ export function registerWeeklyBrandReportPrompt(server: McpServer) {
       title: "Weekly Brand Report",
       description:
         "Report on alerts over a period: mentions per day, tone, sources and the mentions with the highest reach",
-      argsSchema: WeeklyBrandReportPromptArgsSchema.shape,
+      argsSchema: WeeklyBrandReportPromptArgsSchema,
     },
     ({ alerts, period }) => ({
       messages: [

@@ -1,4 +1,4 @@
-import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+import { ProtocolError, ProtocolErrorCode } from "@modelcontextprotocol/server";
 import type { Config } from "./config.js";
 import { logDebug, logError } from "./logger.js";
 import type { AccountResponse } from "./types.js";
@@ -7,7 +7,10 @@ import { AccountResponseSchema } from "./types.js";
 export function apiPath(strings: TemplateStringsArray, ...segments: string[]): string {
   for (const segment of segments) {
     if (segment === "" || segment === "." || segment === "..") {
-      throw new McpError(ErrorCode.InvalidParams, `Invalid path segment: "${segment}"`);
+      throw new ProtocolError(
+        ProtocolErrorCode.InvalidParams,
+        `Invalid path segment: "${segment}"`
+      );
     }
   }
   return String.raw({ raw: strings }, ...segments.map(encodeURIComponent));
@@ -18,7 +21,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function httpStatus(error: unknown): number | undefined {
-  return error instanceof McpError && isRecord(error.data) && typeof error.data.status === "number"
+  return error instanceof ProtocolError &&
+    isRecord(error.data) &&
+    typeof error.data.status === "number"
     ? error.data.status
     : undefined;
 }
@@ -139,32 +144,32 @@ export class MentionAPIClient {
             statusText: response.statusText,
             parseError: parseError instanceof Error ? parseError.message : String(parseError),
           });
-          throw new McpError(
-            ErrorCode.InternalError,
+          throw new ProtocolError(
+            ProtocolErrorCode.InternalError,
             `HTTP ${response.status}: ${response.statusText}`,
             { status: response.status }
           );
         }
 
         if (response.status === 401) {
-          throw new McpError(ErrorCode.InvalidRequest, "Invalid API key");
+          throw new ProtocolError(ProtocolErrorCode.InvalidRequest, "Invalid API key");
         }
         const reason = errorReason(rawErrorData);
         if (response.status === 403) {
-          throw new McpError(
-            ErrorCode.InvalidRequest,
+          throw new ProtocolError(
+            ProtocolErrorCode.InvalidRequest,
             reason ? `Access denied: ${reason}` : "Access denied"
           );
         }
         if (response.status === 429) {
-          throw new McpError(
-            ErrorCode.InternalError,
+          throw new ProtocolError(
+            ProtocolErrorCode.InternalError,
             "Rate limit exceeded - please try again later"
           );
         }
 
-        throw new McpError(
-          ErrorCode.InternalError,
+        throw new ProtocolError(
+          ProtocolErrorCode.InternalError,
           reason
             ? `Mention API Error (HTTP ${response.status}): ${reason}`
             : `HTTP ${response.status}: ${response.statusText} - ${JSON.stringify(rawErrorData)}`,
@@ -177,19 +182,19 @@ export class MentionAPIClient {
       logDebug("API request successful", { requestId, endpoint });
       return responseData;
     } catch (error) {
-      if (error instanceof McpError) {
+      if (error instanceof ProtocolError) {
         throw error;
       }
 
       if (error instanceof Error && error.name === "TimeoutError") {
         const errorMsg = "Request timeout";
         logError(errorMsg, error, { requestId, endpoint, timeout: this.config.requestTimeout });
-        throw new McpError(ErrorCode.InternalError, errorMsg);
+        throw new ProtocolError(ProtocolErrorCode.InternalError, errorMsg);
       }
 
       const errorMsg = `Network request failed: ${error instanceof Error ? error.message : String(error)}`;
       logError(errorMsg, error, { requestId, endpoint });
-      throw new McpError(ErrorCode.InternalError, errorMsg);
+      throw new ProtocolError(ProtocolErrorCode.InternalError, errorMsg);
     }
   }
 

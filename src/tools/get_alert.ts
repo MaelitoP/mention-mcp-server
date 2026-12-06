@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { type MentionAPIClient, apiPath } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import { type Alert, AlertResponseSchema, GetAlertArgsSchema } from "../types.js";
@@ -40,7 +40,7 @@ export function registerGetAlertTool(server: McpServer, apiClient: MentionAPICli
       title: "Get Alert",
       description:
         "Get an alert's query and settings: id, name, description, color, group_id, paused, quota_used, query_type (basic or advanced, fixed at creation), included_keywords, required_keywords, excluded_keywords and monitored_website for a basic alert, query_string for an advanced alert, languages, countries, sources and blocked_sites. A field that is missing, empty, false or zero is left out. name, description, color, the three keyword lists, query_string, languages, countries, sources and blocked_sites are the editable settings, named as the parameters that edit them.",
-      inputSchema: GetAlertArgsSchema.shape,
+      inputSchema: GetAlertArgsSchema,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ alert_id }) => {

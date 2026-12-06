@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { type MentionAPIClient, httpStatus } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import { type Alert, AlertsResponseSchema, ListAlertsArgsSchema } from "../types.js";
@@ -59,7 +59,7 @@ export function registerListAlertsTool(server: McpServer, apiClient: MentionAPIC
     {
       title: "List Alerts",
       description: `List the account's alerts. Each alert has id, name, group_id, paused, query, sources, languages and quota_used; a field that is missing, empty, false or zero is left out. query is a one-line summary cut at ${MAX_QUERY_SUMMARY_LENGTH} characters: an advanced alert's query string, or a basic alert's included, required and excluded keywords. get_alert returns an alert's untruncated query and its settings. When the result has a cursor, more alerts remain: pass it back as cursor, with the same limit if one was given, to get the following page.`,
-      inputSchema: ListAlertsArgsSchema.shape,
+      inputSchema: ListAlertsArgsSchema,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ limit, cursor }) => {
