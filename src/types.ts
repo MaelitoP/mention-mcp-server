@@ -144,7 +144,10 @@ export const CreateAlertArgsSchema = z.object({
   monitored_website: z
     .object({
       domain: z.string().describe("Domain to specifically monitor"),
-      block_self: z.boolean().optional().describe("Whether to block mentions from own site"),
+      block_self: z
+        .boolean()
+        .default(false)
+        .describe("Whether to block mentions from own site. Defaults to false."),
     })
     .optional()
     .describe(

@@ -208,7 +208,7 @@ describe("MCP server", () => {
       expect(getAlertStats?.inputSchema).not.toHaveProperty("properties.week_day_by_hour_stats");
     });
 
-    it("should require only group_id and name on create_alert and default languages and sources", async () => {
+    it("should require only group_id and name on create_alert and default languages, sources and block_self", async () => {
       const { tools } = await client.listTools();
       const createAlert = tools.find((t) => t.name === "create_alert");
 
@@ -217,6 +217,10 @@ describe("MCP server", () => {
       expect(createAlert?.inputSchema).toHaveProperty("properties.included_keywords");
       expect(createAlert?.inputSchema).toHaveProperty("properties.languages.default", ["en"]);
       expect(createAlert?.inputSchema).toHaveProperty("properties.sources.default", defaultSources);
+      expect(createAlert?.inputSchema).toHaveProperty(
+        "properties.monitored_website.properties.block_self.default",
+        false
+      );
     });
 
     it("should list both query field kinds on update_alert", async () => {
@@ -674,6 +678,24 @@ describe("MCP server", () => {
             required_keywords: ["launch"],
             excluded_keywords: ["Example Corpus"],
             monitored_website: monitoredWebsite,
+          },
+        },
+        alert: basicAlert,
+        expected: basicAlertSettings,
+      },
+      {
+        name: "a basic alert with the default block_self",
+        args: {
+          included_keywords: ["Example Corp"],
+          monitored_website: { domain: "www.example.com" },
+        },
+        body: {
+          languages: ["en"],
+          sources: defaultSources,
+          query: {
+            type: "basic",
+            included_keywords: ["Example Corp"],
+            monitored_website: { domain: "www.example.com", block_self: false },
           },
         },
         alert: basicAlert,
