@@ -1583,18 +1583,24 @@ describe("MCP server", () => {
       }
     });
 
-    it.each<{ args: Record<string, string>; message: RegExp }>([
-      { args: {}, message: /: alerts: Invalid input: expected string, received undefined$/ },
+    it.each<{ name: string; args: Record<string, string>; message: string }>([
+      { name: "unknown-prompt", args: {}, message: "Prompt unknown-prompt not found" },
       {
-        args: { alerts: " " },
-        message: /: alerts: Too small: expected string to have >=1 characters$/,
+        name: "weekly-brand-report",
+        args: {},
+        message:
+          "Invalid arguments for prompt weekly-brand-report: alerts: Invalid input: expected string, received undefined",
       },
-    ])("should reject alerts $args as invalid params", async ({ args, message }) => {
-      await expect(
-        client.getPrompt({ name: "weekly-brand-report", arguments: args })
-      ).rejects.toMatchObject({
+      {
+        name: "weekly-brand-report",
+        args: { alerts: " " },
+        message:
+          "Invalid arguments for prompt weekly-brand-report: alerts: Too small: expected string to have >=1 characters",
+      },
+    ])("should reject $name with $args as invalid params", async ({ name, args, message }) => {
+      await expect(client.getPrompt({ name, arguments: args })).rejects.toMatchObject({
         code: ProtocolErrorCode.InvalidParams,
-        message: expect.stringMatching(message),
+        message,
       });
     });
   });
