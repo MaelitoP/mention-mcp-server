@@ -321,62 +321,6 @@ describe("MentionAPIClient", () => {
     });
   });
 
-  describe("getAccountInfo", () => {
-    it("should cache account info", async () => {
-      const mockAccountData = {
-        account: {
-          id: "test-account",
-          subscription: { advanced_query_access: true },
-          groups: [{ id: "group1", name: "Test Group" }],
-        },
-      };
-
-      mockFetch.mockResolvedValue(Response.json(mockAccountData));
-
-      const result1 = await client.getAccountInfo();
-      expect(result1).toEqual(mockAccountData);
-      expect(mockFetch).toHaveBeenCalledTimes(1);
-
-      const result2 = await client.getAccountInfo();
-      expect(result2).toEqual(mockAccountData);
-      expect(mockFetch).toHaveBeenCalledTimes(1);
-    });
-
-    it("should refresh cache after expiry", async () => {
-      vi.useFakeTimers();
-      const mockAccountData = {
-        account: {
-          id: "test-account",
-          subscription: { advanced_query_access: true },
-        },
-      };
-
-      mockFetch.mockImplementation(async () => Response.json(mockAccountData));
-
-      await client.getAccountInfo();
-      vi.advanceTimersByTime(5 * 60 * 1000 - 1);
-      await client.getAccountInfo();
-      expect(mockFetch).toHaveBeenCalledTimes(1);
-
-      vi.advanceTimersByTime(1);
-      await client.getAccountInfo();
-      expect(mockFetch).toHaveBeenCalledTimes(2);
-    });
-
-    it("should report an account with an unexpected field", async () => {
-      mockFetch.mockResolvedValue(
-        Response.json({ account: { id: 1, subscription: { advanced_query_access: true } } })
-      );
-
-      await expect(client.getAccountInfo()).rejects.toThrow(
-        new ProtocolError(
-          ProtocolErrorCode.InternalError,
-          "The Mention API returned an unexpected account (account.id)"
-        )
-      );
-    });
-  });
-
   describe("parseResponse", () => {
     const ItemsSchema = z.object({ items: z.array(z.object({ id: z.string() })) });
 
@@ -410,18 +354,51 @@ describe("MentionAPIClient", () => {
   });
 
   describe("getAccountId", () => {
-    it("should return account ID from account info", async () => {
-      const mockAccountData = {
-        account: {
-          id: "test-account-id",
-          subscription: { advanced_query_access: true },
-        },
-      };
+    it("should cache the account id", async () => {
+      mockFetch.mockImplementation(async () => Response.json({ account: { id: "test-account" } }));
 
-      mockFetch.mockResolvedValue(Response.json(mockAccountData));
+      expect(await client.getAccountId()).toBe("test-account");
+      expect(await client.getAccountId()).toBe("test-account");
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
 
-      const accountId = await client.getAccountId();
-      expect(accountId).toBe("test-account-id");
+    it("should refresh the cached id after expiry", async () => {
+      vi.useFakeTimers();
+      mockFetch
+        .mockImplementationOnce(async () => Response.json({ account: { id: "old" } }))
+        .mockImplementationOnce(async () => Response.json({ account: { id: "new" } }));
+
+      await client.getAccountId();
+      vi.advanceTimersByTime(5 * 60 * 1000 - 1);
+      expect(await client.getAccountId()).toBe("old");
+
+      vi.advanceTimersByTime(1);
+      expect(await client.getAccountId()).toBe("new");
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("should return the id when groups is null and advanced_query_access is missing", async () => {
+      mockFetch.mockResolvedValue(
+        Response.json({ account: { id: "test-account-id", subscription: {}, groups: null } })
+      );
+
+      expect(await client.getAccountId()).toBe("test-account-id");
+    });
+
+    it("should report an unexpected account id and log it once", async () => {
+      mockFetch.mockResolvedValue(Response.json({ account: { id: 1 } }));
+
+      await expect(client.getAccountId()).rejects.toThrow(
+        new ProtocolError(
+          ProtocolErrorCode.InternalError,
+          "The Mention API returned an unexpected account (account.id)"
+        )
+      );
+      expect(logError).toHaveBeenCalledExactlyOnceWith(
+        "Unexpected Mention API response",
+        expect.any(Array),
+        { what: "account" }
+      );
     });
   });
 });
