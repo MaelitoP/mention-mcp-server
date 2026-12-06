@@ -5,7 +5,10 @@
   "bin": {
     "mention-mcp-server": "dist/index.js"
   },
-  "files": ["dist/**/*", "CHANGELOG.md"],
+  "files": [
+    "dist/**/*",
+    "CHANGELOG.md"
+  ],
   "engines": {
     "node": ">=22"
   },
@@ -24,7 +27,13 @@
     "ci": "npm run check && npm run build && npm run test:run",
     "version": "biome format --write package.json"
   },
-  "keywords": ["mcp", "mention", "monitoring", "api", "agorapulse"],
+  "keywords": [
+    "mcp",
+    "mention",
+    "monitoring",
+    "api",
+    "agorapulse"
+  ],
   "author": "MaelitoP",
   "license": "MIT",
   "description": "MCP server for the Mention API to monitor web and social media",
@@ -41,11 +50,11 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@biomejs/biome": "^1.9.4",
+    "@biomejs/biome": "^2.6.10",
     "@modelcontextprotocol/client": "^2.4.0",
     "@types/node": "^22.15.30",
     "tsx": "^4.19.4",
-    "typescript": "^5.8.3",
-    "vitest": "^3.2.4"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }
