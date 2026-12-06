@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `fetch_alert_stats` is renamed `get_alert_stats` and returns the API's statistics as compact JSON instead of pretty-printed JSON
 - `get_alert_stats` makes `from` and `to` optional: `to` defaults to today and `from` to 6 days before `to`, both in `timezone` (UTC by default), so a call without them covers the 7 days ending today, which `P1W` and `P1M` widen to whole weeks or months as before
 - `get_alert_stats` rejects `week_day_stats` with `week_day_by_hour_stats` with a message naming both, and its description says what each option adds to the response
+- `get_alert_stats` says in the `favorite` description that `false` covers every mention, like leaving it out
 - `search_mentions` returns a `next_page` token that leads to the following page in every sort order; following the API's own link skipped or repeated mentions in every order but `published_at`
 - `search_mentions` rejects a combination of filters the API refuses or ignores, such as `unread` with `favorite` or `tone` with `q`, with a message naming both parameters, and sends `unread` and `favorite` only when they are `true`, since the API rejects `false`
 - `search_mentions` says in a sentence when the plan has no search access, which `sort`, `source`, `q` and `tag` need, and how many mentions come without a title or text
