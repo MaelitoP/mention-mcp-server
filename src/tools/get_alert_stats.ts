@@ -24,15 +24,11 @@ export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionA
     {
       title: "Get Alert Stats",
       description:
-        "Get mention statistics for one or more alerts per day, week or month. Without from and to, the range is the 7 days ending today in timezone, which P1W and P1M widen to whole weeks or months. stats has an entry per alert ID with mentions_per_interval (mentions per interval, keyed by its first day, with avg, max, min and total), tones_total (mentions per tone: -1 negative, 0 neutral, 1 positive), languages_total and sources_total; tones_per_interval_stats, reach_per_interval_stats, influencers, country_stats, week_day_stats and week_day_by_hour_stats add what their descriptions say. from and to give the range the statistics cover, and partial: true means they are still being generated, so call again later.",
+        "Get mention statistics for one or more alerts per day, week or month. Without from and to, the range is the 7 days ending today in timezone, which P1W and P1M widen to whole weeks or months. stats has an entry per alert ID with mentions_per_interval (mentions per interval, keyed by its first day, with avg, max, min and total), tones_total (mentions per tone: -1 negative, 0 neutral, 1 positive), languages_total and sources_total; tones_per_interval_stats, reach_per_interval_stats, influencers, country_stats and week_day_stats add what their descriptions say. from and to give the range the statistics cover, and partial: true means they are still being generated, so call again later.",
       inputSchema: GetAlertStatsArgsSchema,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async (args) => {
-      // Not a .refine: McpServer lists a zod v3 ZodEffects input schema as an object without properties.
-      if (args.week_day_stats === true && args.week_day_by_hour_stats === true) {
-        throw new Error("week_day_stats cannot be combined with week_day_by_hour_stats");
-      }
       const to = args.to ?? `${todayIn(args.timezone ?? "UTC")}T23:59:59.0`;
       const from = args.from ?? `${sixDaysBefore(to.slice(0, 10))}T00:00:00.0`;
 
@@ -51,7 +47,6 @@ export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionA
         timezone: args.timezone,
         favorite: args.favorite,
         week_day_stats: args.week_day_stats,
-        week_day_by_hour_stats: args.week_day_by_hour_stats,
         influencers: args.influencers,
         tones_per_interval_stats: args.tones_per_interval_stats,
         reach_per_interval_stats: args.reach_per_interval_stats,

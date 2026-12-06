@@ -198,13 +198,14 @@ describe("MCP server", () => {
       }
     });
 
-    it("should require only alerts and interval on get_alert_stats and not expose important", async () => {
+    it("should require only alerts and interval on get_alert_stats and not expose important or week_day_by_hour_stats", async () => {
       const { tools } = await client.listTools();
       const getAlertStats = tools.find((t) => t.name === "get_alert_stats");
 
       expect(getAlertStats?.inputSchema).toHaveProperty("required", ["alerts", "interval"]);
       expect(getAlertStats?.inputSchema).toHaveProperty("properties.to.pattern");
       expect(getAlertStats?.inputSchema).not.toHaveProperty("properties.important");
+      expect(getAlertStats?.inputSchema).not.toHaveProperty("properties.week_day_by_hour_stats");
     });
 
     it("should require only group_id and name on create_alert and default languages and sources", async () => {
@@ -1346,7 +1347,7 @@ describe("MCP server", () => {
       { extra: { tones_per_interval_stats: true }, suffix: "tones_per_interval_stats=true" },
       {
         extra: { week_day_stats: false, week_day_by_hour_stats: true },
-        suffix: "week_day_stats=false&week_day_by_hour_stats=true",
+        suffix: "week_day_stats=false",
       },
       { extra: { "author_influence.score": "50:100" }, suffix: "author_influence.score=50%3A100" },
     ])("should send $extra as $suffix", async ({ extra, suffix }) => {
@@ -1430,20 +1431,6 @@ describe("MCP server", () => {
           ...extraQuery,
         ])}`
       );
-    });
-
-    it("should reject week_day_stats with week_day_by_hour_stats", async () => {
-      const result = await callTool("get_alert_stats", {
-        alerts: ["alert-123"],
-        ...range,
-        week_day_stats: true,
-        week_day_by_hour_stats: true,
-      });
-
-      expect(result).toEqual(
-        errorResult("week_day_stats cannot be combined with week_day_by_hour_stats")
-      );
-      expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
     });
   });
 
