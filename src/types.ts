@@ -433,13 +433,7 @@ export const GetAlertStatsArgsSchema = z.object({
     .boolean()
     .optional()
     .describe(
-      "true adds week_days_total: the mentions on each weekday of the range, from 1 (Monday) to 7 (Sunday). Cannot be combined with week_day_by_hour_stats."
-    ),
-  week_day_by_hour_stats: z
-    .boolean()
-    .optional()
-    .describe(
-      "true adds week_days_total with 24 hourly counts for each weekday, from 1 (Monday) to 7 (Sunday). Cannot be combined with week_day_stats."
+      "true adds week_days_total: the mentions on each weekday of the range, from 1 (Monday) to 7 (Sunday)."
     ),
   country_stats: z
     .union([z.boolean(), z.number().int().min(0).max(100)])
