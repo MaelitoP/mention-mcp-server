@@ -49,6 +49,9 @@ Add the following to your Claude Desktop configuration file:
 | `MCP_REQUEST_TIMEOUT` | Request timeout in milliseconds, a whole number from `1` to `2147483647` | `30000` |
 | `MENTION_READ_ONLY` | `true` registers only the read-only tools (`get_account`, `list_alerts`, `get_alert`, `search_mentions`, `get_alert_stats`), so alerts cannot be created, updated, paused or unpaused; `false`, an empty value or leaving it unset registers every tool. Any other value stops the server at startup | `false` |
 
+### Shutdown
+
+The server stops reading requests when the client closes its standard input, which is how MCP clients stop a stdio server. A tool call still running at that moment gets no response, but it is not cancelled: it finishes its Mention API requests, a change to an alert included, then the server exits. A client that needs the result keeps standard input open until it arrives, and checks with `get_alert` or `list_alerts` before retrying a call that changes an alert.
 
 ### Development
 
