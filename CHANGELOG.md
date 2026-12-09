@@ -7,12 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Migrating from 1.5.0
+
+Tools and prompts renamed, merged or replaced:
+
+| 1.5.0 | Now |
+|-------|-----|
+| `get_account_info` | `get_account` |
+| `get_app_data` | `get_account` |
+| `create_basic_alert` | `create_alert` with `included_keywords` |
+| `create_advanced_alert` | `create_alert` with `query_string` |
+| `pause_alert` | `set_alert_paused` with `paused: true` |
+| `unpause_alert` | `set_alert_paused` with `paused: false` |
+| `fetch_mentions` | `search_mentions` |
+| `fetch_alert_stats` | `get_alert_stats` |
+| `build-boolean-query` prompt | `weekly-brand-report` prompt; the Boolean query syntax is in `create_alert`'s description |
+
+`list_alerts`, `get_alert` and `update_alert` keep their names. The entries below give every change; these are the ones a client is most likely to notice:
+
+- Results are compact JSON with their own field names, leaving out empty fields, instead of the raw API payload or, for the create tools, the bare alert id. `get_alert_stats` keeps the API's statistics, and `set_alert_paused` returns a sentence.
+- `search_mentions` takes `from`, `to` and `next_page` where `fetch_mentions` took `not_before_date`, `before_date` and `cursor`, and no longer takes `since_id`, `include_children` or `timezone`. `get_alert_stats` no longer takes `week_day_by_hour_stats`.
+- The server answers MCP protocol revision `2026-07-28` (`server/discover`) as well as the `initialize` handshake of revision `2025-11-25` and earlier.
+- A call to an unknown tool, including a write tool when `MENTION_READ_ONLY` is `true`, gets a JSON-RPC error `-32602` (Invalid params) instead of a result with `isError: true`.
+- Tool and prompt error messages no longer start with `MCP error <code>:`, and invalid arguments are described in zod 4's words.
+- `tools/list` describes the parameters in JSON Schema 2020-12 instead of draft-07.
+- A tool call still running when the client closes the server's standard input gets no response.
+
 ### Added
 - `search_mentions` takes a `tag` filter: the name of a tag listed in a mention's `tags`
 - `get_alert_stats` takes `tones_per_interval_stats`: `true` replaces `tones_total` with `tones_per_interval`, the number of negative, neutral and positive mentions in each interval
 - `search_mentions` gives tweets and Facebook posts and comments a `url`, built from the ids the API returns since it gives them no original URL: `https://x.com/i/status/<tweet id>` for a tweet, `https://www.facebook.com/<page id>_<post id>` for a Facebook post and `https://www.facebook.com/<post id>?comment_id=<comment id>` for a comment
 - `get_alert`, `create_alert` and `update_alert` return `monitored_pages`, the social pages an alert monitors, each as `network: page name`, or `network: page URL` for a page without a name, with `facebook`, `twitter`, `instagram` or `linkedin` as the network. A page the server cannot read is listed as `network: page without name or URL` rather than failing the alert. It is left out when the alert monitors no page, and `update_alert` cannot change it
 - The server speaks MCP protocol revision `2026-07-28`, which drops the `initialize` handshake: it answers `server/discover` and requests that carry their protocol version in `_meta`. Clients that open with `initialize`, on revision `2025-11-25` or earlier, are served as before
+- README explains how to get a Mention API token, how to install the server in Claude Desktop, Claude Code, Cursor and VS Code, the plan requirements and limitations, with example prompts. CONTRIBUTING.md gives the development commands and release steps, and ARCHITECTURE.md how a tool call goes through the server
 
 ### Changed
 - **Breaking:** `fetch_mentions` is renamed `search_mentions` and returns compact JSON instead of the raw API payload: `id`, `published_at`, `source`, `title`, `text`, `url`, `tone`, `reach`, `author`, `country`, `tags` and `children` per mention, leaving out fields that are missing, empty or zero, so a page of 20 mentions takes under 3k tokens instead of up to about 22k
@@ -35,7 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `update_alert` says in the `languages` and `countries` descriptions that the codes come from `get_account`, and in the `countries` description that it is ignored on an advanced alert, where `source_country:` goes in `query_string`. It rejects more than 5 `countries` with an input validation error, as `create_alert` does, since the API documentation limits an alert to 5
 - **Breaking:** `@modelcontextprotocol/sdk` 1.32 is replaced by `@modelcontextprotocol/server` 2.4, and zod 3 by zod 4.6, which fixes the zod advisory [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)
 - **Breaking:** a call to an unknown tool, including a write tool when `MENTION_READ_ONLY` is `true`, returns an "Invalid params" JSON-RPC error instead of a result with `isError: true`
-- Tool error messages no longer start with `MCP error <code>:`, and an invalid argument is reported after its parameter name in zod 4's words: `Input validation error: Invalid arguments for tool get_alert: alert_id: Invalid input: expected string, received undefined` instead of `Invalid arguments for tool get_alert: Required at alert_id`
+- Tool and prompt error messages no longer start with `MCP error <code>:`, which a v1 client showed twice on a `prompts/get` error, and an invalid argument is reported after its parameter name in zod 4's words: `Input validation error: Invalid arguments for tool get_alert: alert_id: Invalid input: expected string, received undefined` instead of `Invalid arguments for tool get_alert: Required at alert_id`, and `Invalid arguments for prompt weekly-brand-report: alerts: Invalid input: expected string, received undefined` for a prompt
 - `create_alert`, `update_alert` and `search_mentions` reject a combination of parameters, such as `query_string` with `included_keywords` or `unread` with `favorite`, as an input validation error: the message is unchanged but starts with `Input validation error: Invalid arguments for tool <name>: `, as it does for any other invalid argument, and can follow the error of another invalid argument in the same call, such as an empty `name`
 - `tools/list` describes each tool's parameters in JSON Schema 2020-12 instead of draft-07, without `additionalProperties: false`; a parameter the tool does not declare is still ignored
 - **Breaking:** a tool call still running when the client closes the server's standard input gets no response, where 1.5.0 sent it before exiting: `@modelcontextprotocol/server` 2 closes the connection when standard input ends, which is how an MCP client stops a stdio server, so piping requests in and closing input returns no tool result. The call is not cancelled: its Mention API requests, a change to an alert included, still complete before the server exits

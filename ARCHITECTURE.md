@@ -1,0 +1,71 @@
+# Architecture
+
+The server is a Node.js process that speaks MCP over standard input and output and calls the Mention REST API with `fetch`. Its runtime dependencies are `@modelcontextprotocol/server` and `zod`.
+
+## Files
+
+| File | Role |
+|------|------|
+| `src/index.ts` | Entry point, the package's `bin`: loads the configuration, creates the API client and starts `serveStdio` |
+| `src/config.ts` | `loadConfig`: reads and validates the environment variables |
+| `src/server.ts` | `createServer`: builds the `McpServer` with its instructions, tools and prompt |
+| `src/tools/index.ts` | `registerTools`: registers the tools, the ones that change data only outside read-only mode |
+| `src/tools/<tool>.ts` | One file per tool, each exporting `register<Name>Tool(server, apiClient)` |
+| `src/tools/alert_settings.ts` | `alertSettings`: the compact alert that `get_alert`, `create_alert` and `update_alert` return |
+| `src/prompts/` | The `weekly-brand-report` prompt |
+| `src/types.ts` | zod schemas: tool and prompt inputs (`...ArgsSchema`) and Mention API responses (`...ResponseSchema`) |
+| `src/api-client.ts` | `MentionAPIClient`, `MentionApiError`, `parseResponse` and `apiPath` |
+| `src/logger.ts` | JSON-line logging to standard error |
+| `src/__tests__/` | Vitest tests |
+
+## Startup
+
+`src/index.ts` reads the version from `package.json`, calls `loadConfig()` and creates one `MentionAPIClient`. A missing `MENTION_API_KEY`, or an invalid `MCP_REQUEST_TIMEOUT` or `MENTION_READ_ONLY`, makes `loadConfig()` throw: the error is logged as `Failed to start MCP server` and the process exits with status 1. Then it starts the server:
+
+```ts
+serveStdio(() => createServer(apiClient, version, { readOnly: config.readOnly }), {
+  onerror: (error) => logError("MCP server error", error),
+});
+```
+
+`serveStdio`, from `@modelcontextprotocol/server/stdio`, reads JSON-RPC messages from standard input and writes to standard output. An `initialize` request, or any request without a protocol claim in its `_meta`, selects revision 2025-11-25 and earlier. A request that carries revision 2026-07-28 in its `_meta` is served without a handshake. `serveStdio` takes an `McpServer` from the factory for the first request. After `server/discover`, a client can still fall back to `initialize`: `serveStdio` then discards that `McpServer` and takes another from the factory, which it keeps for the rest of the connection. Transport errors and messages it discards go to `onerror`.
+
+`createServer` creates `new McpServer({ name: "mention-mcp-server", version }, { instructions })`, where `instructions` says what `get_account` and `list_alerts` give the other tools and, outside read-only mode, to call `get_account` first. It then calls `registerTools(server, apiClient, readOnly)` and `registerPrompts(server)`. `tools/list` returns each tool's zod input schema converted to JSON Schema 2020-12.
+
+When standard input ends, `serveStdio` closes the connection without answering the requests still running; their API requests finish and the process exits. SIGINT and SIGTERM exit at once with status 0.
+
+## A tool call
+
+1. The client sends `tools/call`, for example `get_alert` with `{ "alert_id": "123" }`.
+2. `McpServer` looks the name up among the registered tools. An unknown name, including a tool that read-only mode leaves out, gets a JSON-RPC error `-32602`, `Tool <name> not found`.
+3. `McpServer` validates the arguments against the tool's input schema from `src/types.ts`. The schema applies defaults and transforms, such as turning a date-only `from` of `search_mentions` into a date-time, and holds the checks across parameters in `.refine` or `.superRefine`. Invalid arguments give a result with `isError: true` and the text `Input validation error: Invalid arguments for tool <name>: <zod message>`, and the handler does not run.
+4. The handler gets the parsed arguments. Every handler but `get_account` calls `apiClient.getAccountId()` before its request; it requests `/accounts/me` and caches the account id for 5 minutes. A path segment that comes from the arguments, such as `alert_id`, goes through the `apiPath` template tag, which URL-encodes it and rejects an empty, `.` or `..` segment.
+5. `MentionAPIClient.makeRequest(endpoint, init)` calls `fetch` on `MENTION_API_BASE_URL` followed by the endpoint, with the headers `Authorization: Bearer <MENTION_API_KEY>`, `Content-Type: application/json`, `User-Agent: mention-mcp-server/<version>` and `Accept-Version: 1.21`, and the `MCP_REQUEST_TIMEOUT` timeout. It returns the parsed JSON body as `unknown`, or `null` for an empty body. Every failure is thrown as a `MentionApiError`, with the HTTP `status` when there is one:
+   - 401: `Invalid API key`
+   - 403: `Access denied`, followed by the API's reason when it gives one
+   - 429: `Rate limit exceeded - please try again later`
+   - another status with a JSON body: `Mention API Error (HTTP <status>): <reason>`, the reason taken from the body's Boolean query errors, form errors, `message` or `error`, or `HTTP <status>: <status text> - <body>` when the body gives no reason
+   - another status with a body that is not JSON: `HTTP <status>: <status text>`
+   - a successful status with a body that is not JSON, a timeout (`Request timeout`) or a network failure (`Network request failed: <cause>`)
+6. The handler checks the body with `parseResponse(schema, data, what)`. A body that does not match the response schema is logged with every issue and thrown as a `MentionApiError`: `The Mention API returned an unexpected <what> (<path of the first issue>)`. Response schemas declare only the fields the tool reads. `get_alert_stats` passes the statistics through, and `set_alert_paused` ignores the body.
+7. The other handlers map the body to a compact object that leaves out empty fields, logs one info line and returns `{ content: [{ type: "text", text: JSON.stringify(result) }] }`. `search_mentions` can put a text block of notes before the JSON.
+8. `McpServer` sends the result. An error thrown by the handler becomes a result with `isError: true` and the error message as its text. Two handlers catch a `MentionApiError` to add advice: `list_alerts` when a call with `cursor` fails with HTTP 500, and `create_alert` when the API accepted the alert but its response cannot be read, which returns a result without `isError` that says not to call `create_alert` again.
+
+A `prompts/get` call for `weekly-brand-report` validates its arguments against `WeeklyBrandReportPromptArgsSchema` and returns one user message. An unknown prompt or invalid arguments get a JSON-RPC error `-32602`, not an `isError` result.
+
+## Read-only mode
+
+`MENTION_READ_ONLY=true` sets `readOnly` in the configuration. `registerTools` then skips `create_alert`, `update_alert` and `set_alert_paused`, so they are neither listed nor callable, and `createServer` leaves out the instructions about creating alerts. The API client and its token are the same in both modes.
+
+## Logging
+
+`src/logger.ts` writes one JSON object per line to standard error, with `time`, `level`, `msg`, `context` and, for an error, `error`. Standard output carries only MCP messages. Each write reads the level from `MCP_LOG_LEVEL`: `debug`, `info`, `warn` or `error`, any other value counting as `info`. Each API request is logged at `debug`, each successful tool call at `info`, and each failed request or unexpected response at `error`.
+
+## Adding a tool
+
+1. In `src/types.ts`, add the input schema `<Name>ArgsSchema`, with a `.describe()` on each parameter and the checks across parameters in `.refine` or `.superRefine`, and a response schema with only the fields the tool reads.
+2. Add `src/tools/<tool_name>.ts` exporting `register<Name>Tool(server, apiClient)`, which calls `server.registerTool(name, { title, description, inputSchema, annotations }, handler)`. The description says what the result contains. The annotations set `readOnlyHint` and `openWorldHint: true`, and for a tool that changes data `destructiveHint` and `idempotentHint`.
+3. In the handler, get the account id, call `makeRequest` with `apiPath` for the arguments in the path, check the body with `parseResponse`, and return compact JSON as text.
+4. Register the tool in `src/tools/index.ts`, inside `if (!readOnly)` when it changes data.
+5. Test it in `src/__tests__/tools.test.ts` through an MCP client connected to `createServer`, with a mocked `makeRequest` or a stubbed `fetch`.
+6. Add it to the tool table of `README.md`, and to the `MENTION_READ_ONLY` row for a read-only tool or to the count of tools that change data under the table, and add a line under `## [Unreleased]` in `CHANGELOG.md`.
