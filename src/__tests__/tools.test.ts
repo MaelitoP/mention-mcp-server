@@ -2144,6 +2144,25 @@ describe("MCP server", () => {
       ]);
     });
 
+    it("should end the get_alert_stats range no later than today", async () => {
+      const { messages } = await client.getPrompt({
+        name: "weekly-brand-report",
+        arguments: { alerts: "123" },
+      });
+
+      expect(messages).toEqual([
+        {
+          role: "user",
+          content: {
+            type: "text",
+            text: expect.stringContaining(
+              "leaving timezone out, with from set to the first day of the period and to set to its last day, or to today if the period ends after today."
+            ),
+          },
+        },
+      ]);
+    });
+
     it("should name only tools and parameter values the read-only server lists", async () => {
       const readOnlyClient = await connect(mockApiClient as unknown as MentionAPIClient, {
         readOnly: true,
