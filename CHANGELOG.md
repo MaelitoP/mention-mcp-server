@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `create_alert` and `update_alert` accept more than 5 `languages`: the plan sets how many an alert can have, the `languages` descriptions say so, and a call over the plan's limit returns the API's reason, instead of rejecting more than 5 with an input validation error
 - The tools other than `get_account` read only the account id from the account lookup they make first, so they no longer fail when the rest of the account is missing, `null` or shaped differently, such as `groups: null` or no `advanced_query_access`
 - An error response whose body is a non-empty JSON string gives that string as the reason: a 403 returns `Access denied: <reason>` instead of `Access denied`, and a status other than 401 and 429 returns `Mention API Error (HTTP <status>): <reason>` instead of `HTTP <status>: <status text> - "<reason>"`
+- `get_alert`, `create_alert` and `update_alert` leave `block_self` out of `monitored_website` when it is false or null, as they leave out the other false fields, and `create_alert`'s `block_self` description says that `true` ignores mentions published on `domain` itself, as a blocked site would
 
 ## [1.5.0] - 2026-11-25
 
