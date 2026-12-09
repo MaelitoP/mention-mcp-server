@@ -260,13 +260,24 @@ export const WeeklyBrandReportPromptArgsSchema = z.object({
     ),
 });
 
+function startsWithCalendarDate(value: string): boolean {
+  const day = value.slice(0, 10);
+  const time = Date.parse(day);
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === day;
+}
+
+const NOT_A_CALENDAR_DATE =
+  "Expected a date that exists in the calendar, with a month from 01 to 12 and a day within that month";
+
 function mentionsDateTime(dayOffsetIfDateOnly: 0 | 1) {
   return z
     .string()
-    .regex(
-      /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2}))?$/,
-      "Expected a date (2026-11-01) or a date-time with Z or an offset (2026-11-01T08:00:00+01:00)"
-    )
+    .regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2}))?$/, {
+      error:
+        "Expected a date (2026-11-01) or a date-time with Z or an offset (2026-11-01T08:00:00+01:00)",
+      abort: true,
+    })
+    .refine(startsWithCalendarDate, NOT_A_CALENDAR_DATE)
     .transform((value) =>
       value.length === 10
         ? new Date(Date.parse(value) + dayOffsetIfDateOnly * 86_400_000).toISOString()
@@ -387,10 +398,12 @@ export const MentionsResponseSchema = z.object({
 function statsDateTime(timeIfDateOnly: "00:00:00" | "23:59:59") {
   return z
     .string()
-    .regex(
-      /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?Z?)?$/,
-      "Expected a date (2026-11-01) or a date-time (2026-11-01T08:00:00), optionally ending in Z"
-    )
+    .regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?Z?)?$/, {
+      error:
+        "Expected a date (2026-11-01) or a date-time (2026-11-01T08:00:00), optionally ending in Z",
+      abort: true,
+    })
+    .refine(startsWithCalendarDate, NOT_A_CALENDAR_DATE)
     .transform((value) => `${value.slice(0, 10)}T${value.slice(11, 19) || timeIfDateOnly}.0`);
 }
 

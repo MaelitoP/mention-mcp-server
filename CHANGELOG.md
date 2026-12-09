@@ -52,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The tools other than `get_account` read only the account id from the account lookup they make first, so they no longer fail when the rest of the account is missing, `null` or shaped differently, such as `groups: null` or no `advanced_query_access`
 - An error response whose body is a non-empty JSON string gives that string as the reason: a 403 returns `Access denied: <reason>` instead of `Access denied`, and a status other than 401 and 429 returns `Mention API Error (HTTP <status>): <reason>` instead of `HTTP <status>: <status text> - "<reason>"`
 - `get_alert`, `create_alert` and `update_alert` leave `block_self` out of `monitored_website` when it is false or null, as they leave out the other false fields, and `create_alert`'s `block_self` description says that `true` ignores mentions published on `domain` itself, as a blocked site would
+- `search_mentions` and `get_alert_stats` reject a `from` or `to` whose day does not exist in the calendar, such as `2026-11-00`, `2026-11-31` or `2026-13-01`, with an input validation error naming the parameter, instead of failing with `Invalid time value` or covering a range other than the one asked for
 
 ## [1.5.0] - 2026-11-25
 
