@@ -40,7 +40,7 @@ function widenedRangeEnd(to: string, interval: GetAlertStatsArgs["interval"]): s
       return unreachable;
     }
   }
-  return Number.isNaN(day.getTime()) ? undefined : day.toISOString().slice(0, 10);
+  return day.toISOString().slice(0, 10);
 }
 
 const TONES_AND_REACH_SERIES = [

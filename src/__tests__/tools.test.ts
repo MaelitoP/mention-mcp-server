@@ -277,6 +277,31 @@ describe("MCP server", () => {
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
 
+    const rangeToolArgs = {
+      search_mentions: { alert_id: "alert-1" },
+      get_alert_stats: { alerts: ["alert-1"], interval: "P1D" },
+    };
+
+    it.each([
+      ["search_mentions", "from", "2026-11-32"],
+      ["search_mentions", "to", "2026-11-00"],
+      ["search_mentions", "from", "2026-13-01T08:00:00+01:00"],
+      ["search_mentions", "to", "2026-11-31"],
+      ["get_alert_stats", "to", "2026-11-32"],
+      ["get_alert_stats", "from", "2026-11-00"],
+      ["get_alert_stats", "to", "2026-13-01T08:00:00"],
+      ["get_alert_stats", "from", "2026-11-31"],
+    ] as const)("should reject %s with %s %s", async (tool, param, date) => {
+      const result = await callTool(tool, { ...rangeToolArgs[tool], [param]: date });
+
+      expect(result).toEqual(
+        errorResult(
+          `Input validation error: Invalid arguments for tool ${tool}: ${param}: Expected a date that exists in the calendar, with a month from 01 to 12 and a day within that month`
+        )
+      );
+      expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
+    });
+
     it("should return an API 4xx as an error result", async () => {
       const realClient = await connectWithFetch(async () =>
         Response.json({ error: { code: 400, message: "Invalid alert" } }, { status: 400 })
@@ -1241,7 +1266,7 @@ describe("MCP server", () => {
       },
       {
         args: {
-          from: "2026-11-01T08:00:00+01:00",
+          from: "2026-11-01T00:30:00+01:00",
           to: "2026-11-30",
           source: "news",
           sort: "published_at",
@@ -1249,7 +1274,7 @@ describe("MCP server", () => {
         },
         query: [
           ["before_date", "2026-12-01T00:00:00.000Z"],
-          ["not_before_date", "2026-11-01T08:00:00+01:00"],
+          ["not_before_date", "2026-11-01T00:30:00+01:00"],
           ["source", "news"],
           ["sort", "published_at"],
           ["limit", "50"],
@@ -1317,7 +1342,7 @@ describe("MCP server", () => {
     it("should reject a date-time without Z or an offset", async () => {
       const result = await callTool("search_mentions", {
         alert_id: "alert-1",
-        from: "2026-11-01T08:00:00",
+        from: "2026-11-31T08:00:00",
       });
 
       expect(result).toEqual(
@@ -1538,6 +1563,7 @@ describe("MCP server", () => {
       ["2026-11-01", "2026-11-01T00:00:00.0", "2026-11-01T23:59:59.0"],
       ["2026-11-01T00:00:00Z", "2026-11-01T00:00:00.0", "2026-11-01T00:00:00.0"],
       ["2026-11-01T08:30:15.123Z", "2026-11-01T08:30:15.0", "2026-11-01T08:30:15.0"],
+      ["2028-02-29", "2028-02-29T00:00:00.0", "2028-02-29T23:59:59.0"],
     ])("should send %j as from %j and as to %j", async (input, from, to) => {
       mockApiClient.makeRequest.mockResolvedValue({});
 
@@ -1557,7 +1583,7 @@ describe("MCP server", () => {
       const result = await callTool("get_alert_stats", {
         alerts: ["alert-123"],
         ...range,
-        from: "2026-11-01T00:00:00+01:00",
+        from: "2026-11-31T00:00:00+01:00",
       });
 
       expect(result).toEqual(
@@ -1807,19 +1833,6 @@ describe("MCP server", () => {
             },
           }
         ),
-      },
-      {
-        case: "P1W stats for a to that is not a calendar day",
-        interval: "P1W",
-        from: "2026-11-30",
-        to: "2026-11-32",
-        response: statsResponse({
-          avg: 25,
-          max: 50,
-          min: 0,
-          total: 50,
-          data: { "2026-11-30": 50, "2026-12-06": 0 },
-        }),
       },
       {
         case: "P1W stats without buckets",
