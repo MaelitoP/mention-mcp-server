@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { httpStatus, type MentionAPIClient, parseResponse } from "../api-client.js";
+import { type MentionAPIClient, MentionApiError, parseResponse } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import { type Alert, AlertsResponseSchema, ListAlertsArgsSchema } from "../types.js";
 
@@ -48,7 +48,7 @@ async function fetchAlerts(apiClient: MentionAPIClient, endpoint: string, cursor
   try {
     return await apiClient.makeRequest(endpoint);
   } catch (error) {
-    if (cursor && error instanceof Error && httpStatus(error) === 500) {
+    if (cursor && error instanceof MentionApiError && error.status === 500) {
       throw new Error(
         `${error.message}\nThe cursor may be invalid or expired: call list_alerts without cursor to start again from the first page.`,
         { cause: error }
