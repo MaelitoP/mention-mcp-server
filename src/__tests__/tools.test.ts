@@ -1679,6 +1679,33 @@ describe("MCP server", () => {
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
 
+    it.each([
+      { args: { timezone: "Mars/Olympus" } },
+      { args: { timezone: "Mars/Olympus", to: "2026-11-20" } },
+      { args: { timezone: "CEST" } },
+      { args: { timezone: "CEST", to: "2026-11-20" } },
+      { args: { timezone: "PST" } },
+      { args: { timezone: "EST" } },
+      { args: { timezone: "BST" } },
+      { args: { timezone: "IST" } },
+      { args: { timezone: "+01:00" } },
+      { args: { timezone: "europe/berlin" } },
+    ])("should reject timezone with $args", async ({ args }) => {
+      const result = await callTool("get_alert_stats", {
+        alerts: ["alert-123"],
+        interval: "P1D",
+        ...args,
+      });
+
+      expect(result).toEqual(
+        errorResult(
+          "Input validation error: Invalid arguments for tool get_alert_stats: timezone: Expected UTC or an IANA Area/Location name such as Europe/Berlin; abbreviations such as CEST or PST and offsets such as +01:00 are not accepted"
+        )
+      );
+      expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
+      expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
+    });
+
     it("should reject a call without interval", async () => {
       const result = await callTool("get_alert_stats", { alerts: ["alert-123"] });
 
@@ -1690,6 +1717,30 @@ describe("MCP server", () => {
 
     it.each([
       { args: {}, from: "2026-11-19", to: "2026-11-25", extraQuery: [] },
+      {
+        args: { timezone: "UTC" },
+        from: "2026-11-19",
+        to: "2026-11-25",
+        extraQuery: [["timezone", "UTC"]],
+      },
+      {
+        args: { timezone: "America/Argentina/Buenos_Aires" },
+        from: "2026-11-19",
+        to: "2026-11-25",
+        extraQuery: [["timezone", "America/Argentina/Buenos_Aires"]],
+      },
+      {
+        args: { timezone: "Etc/GMT+1" },
+        from: "2026-11-19",
+        to: "2026-11-25",
+        extraQuery: [["timezone", "Etc/GMT+1"]],
+      },
+      {
+        args: { timezone: "Asia/Kolkata" },
+        from: "2026-11-20",
+        to: "2026-11-26",
+        extraQuery: [["timezone", "Asia/Kolkata"]],
+      },
       {
         args: { timezone: "Europe/Berlin" },
         from: "2026-11-20",

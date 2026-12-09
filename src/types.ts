@@ -419,6 +419,17 @@ function statsDateTime(timeIfDateOnly: "00:00:00" | "23:59:59") {
     .transform((value) => `${value.slice(0, 10)}T${value.slice(11, 19) || timeIfDateOnly}.0`);
 }
 
+// Intl alone also accepts abbreviations such as PST, offsets such as +01:00 and any letter case.
+function isTimeZone(value: string): boolean {
+  if (value !== "UTC" && !/^[A-Z][A-Za-z_-]+(\/[A-Za-z0-9_+-]+)+$/.test(value)) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const GetAlertStatsArgsSchema = z.object({
   alerts: z
     .array(z.string())
@@ -436,9 +447,13 @@ export const GetAlertStatsArgsSchema = z.object({
     ),
   timezone: z
     .string()
+    .refine(
+      isTimeZone,
+      "Expected UTC or an IANA Area/Location name such as Europe/Berlin; abbreviations such as CEST or PST and offsets such as +01:00 are not accepted"
+    )
     .optional()
     .describe(
-      "Timezone of from, to and today, in which buckets also start, e.g. 'Europe/Berlin'. Defaults to UTC."
+      "Timezone of from, to and today, in which buckets also start: UTC or an IANA Area/Location name such as 'Europe/Berlin'. Abbreviations such as 'CEST' or 'PST' and offsets such as '+01:00' are not accepted. Defaults to UTC."
     ),
   interval: z
     .enum(["P1D", "P1W", "P1M"])
