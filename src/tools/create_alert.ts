@@ -35,24 +35,6 @@ export function registerCreateAlertTool(server: McpServer, apiClient: MentionAPI
       query_string,
       ...requestData
     }) => {
-      const hasBasicFields =
-        included_keywords !== undefined ||
-        required_keywords !== undefined ||
-        excluded_keywords !== undefined ||
-        monitored_website !== undefined;
-
-      // Not a .refine: McpServer lists a zod v3 ZodEffects input schema as an object without properties.
-      if (query_string !== undefined && hasBasicFields) {
-        throw new Error(
-          "query_string cannot be combined with included_keywords, required_keywords, excluded_keywords or monitored_website"
-        );
-      }
-      if (query_string === undefined && included_keywords === undefined) {
-        throw new Error(
-          "Pass included_keywords for a basic alert or query_string for an advanced alert"
-        );
-      }
-
       const accountId = await apiClient.getAccountId();
 
       const query =

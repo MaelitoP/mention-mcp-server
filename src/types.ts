@@ -123,137 +123,160 @@ const DEFAULT_ALERT_SOURCES = [
   "instagram",
 ];
 
-export const CreateAlertArgsSchema = z.object({
-  group_id: z.string().describe("Group to create the alert in: a group id from get_account"),
-  name: z.string().min(1).max(255).describe("Alert name, 1-255 characters"),
-  description: z.string().max(1000).optional().describe("Alert description, max 1000 characters"),
-  color: z
-    .string()
-    .regex(/^#[0-9a-fA-F]{6}$/)
-    .optional()
-    .describe("Alert color code, e.g. '#05e363'"),
-  included_keywords: z
-    .array(z.string())
-    .min(1)
-    .optional()
-    .describe(
-      "Basic alert: a mention must contain at least one of these keywords. Required unless query_string is passed, and cannot be combined with it."
-    ),
-  required_keywords: z
-    .array(z.string())
-    .optional()
-    .describe(
-      "Basic alert: a mention must contain all of these keywords. Cannot be combined with query_string."
-    ),
-  excluded_keywords: z
-    .array(z.string())
-    .optional()
-    .describe(
-      "Basic alert: a mention must contain none of these keywords. Cannot be combined with query_string."
-    ),
-  monitored_website: z
-    .object({
-      domain: z.string().describe("Domain to specifically monitor"),
-      block_self: z
-        .boolean()
-        .default(false)
-        .describe(
-          "true ignores mentions published on domain itself, as a blocked site would. Defaults to false."
-        ),
-    })
-    .optional()
-    .describe(
-      "Basic alert, with included_keywords: a website to monitor, whose domain acts like an included keyword. Cannot be combined with query_string."
-    ),
-  query_string: z
-    .string()
-    .min(1)
-    .optional()
-    .describe(
-      "Advanced alert: a Boolean query in the syntax the tool description gives. Needs advanced_query_access to be true in get_account. Required unless included_keywords is passed, and cannot be combined with included_keywords, required_keywords, excluded_keywords or monitored_website."
-    ),
-  languages: z
-    .array(z.string())
-    .default(["en"])
-    .describe(
-      'Language codes from get_account\'s languages. The plan sets how many an alert can have. Defaults to ["en"]. On an advanced alert they apply only to monitored pages and review pages: filter mentions by language with lang: in query_string.'
-    ),
-  countries: z
-    .array(z.string())
-    .max(5)
-    .optional()
-    .describe(
-      "Country codes from get_account's countries, at most 5: only mentions from these countries are tracked. Leave out to track every country. Ignored on an advanced alert: use source_country: in query_string."
-    ),
-  sources: z
-    .array(z.string())
-    .default(DEFAULT_ALERT_SOURCES)
-    .describe(
-      `Source codes from get_account's sources. Defaults to ${DEFAULT_ALERT_SOURCES.join(", ")}.`
-    ),
-  blocked_sites: z
-    .array(z.string())
-    .optional()
-    .describe("An array of blocked sites from which you don't want mentions to be tracked."),
-});
+export const CreateAlertArgsSchema = z
+  .object({
+    group_id: z.string().describe("Group to create the alert in: a group id from get_account"),
+    name: z.string().min(1).max(255).describe("Alert name, 1-255 characters"),
+    description: z.string().max(1000).optional().describe("Alert description, max 1000 characters"),
+    color: z
+      .string()
+      .regex(/^#[0-9a-fA-F]{6}$/)
+      .optional()
+      .describe("Alert color code, e.g. '#05e363'"),
+    included_keywords: z
+      .array(z.string())
+      .min(1)
+      .optional()
+      .describe(
+        "Basic alert: a mention must contain at least one of these keywords. Required unless query_string is passed, and cannot be combined with it."
+      ),
+    required_keywords: z
+      .array(z.string())
+      .optional()
+      .describe(
+        "Basic alert: a mention must contain all of these keywords. Cannot be combined with query_string."
+      ),
+    excluded_keywords: z
+      .array(z.string())
+      .optional()
+      .describe(
+        "Basic alert: a mention must contain none of these keywords. Cannot be combined with query_string."
+      ),
+    monitored_website: z
+      .object({
+        domain: z.string().describe("Domain to specifically monitor"),
+        block_self: z
+          .boolean()
+          .default(false)
+          .describe(
+            "true ignores mentions published on domain itself, as a blocked site would. Defaults to false."
+          ),
+      })
+      .optional()
+      .describe(
+        "Basic alert, with included_keywords: a website to monitor, whose domain acts like an included keyword. Cannot be combined with query_string."
+      ),
+    query_string: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "Advanced alert: a Boolean query in the syntax the tool description gives. Needs advanced_query_access to be true in get_account. Required unless included_keywords is passed, and cannot be combined with included_keywords, required_keywords, excluded_keywords or monitored_website."
+      ),
+    languages: z
+      .array(z.string())
+      .default(["en"])
+      .describe(
+        'Language codes from get_account\'s languages. The plan sets how many an alert can have. Defaults to ["en"]. On an advanced alert they apply only to monitored pages and review pages: filter mentions by language with lang: in query_string.'
+      ),
+    countries: z
+      .array(z.string())
+      .max(5)
+      .optional()
+      .describe(
+        "Country codes from get_account's countries, at most 5: only mentions from these countries are tracked. Leave out to track every country. Ignored on an advanced alert: use source_country: in query_string."
+      ),
+    sources: z
+      .array(z.string())
+      .default(DEFAULT_ALERT_SOURCES)
+      .describe(
+        `Source codes from get_account's sources. Defaults to ${DEFAULT_ALERT_SOURCES.join(", ")}.`
+      ),
+    blocked_sites: z
+      .array(z.string())
+      .optional()
+      .describe("An array of blocked sites from which you don't want mentions to be tracked."),
+  })
+  .refine(
+    (args) =>
+      args.query_string === undefined ||
+      (args.included_keywords === undefined &&
+        args.required_keywords === undefined &&
+        args.excluded_keywords === undefined &&
+        args.monitored_website === undefined),
+    "query_string cannot be combined with included_keywords, required_keywords, excluded_keywords or monitored_website"
+  )
+  .refine(
+    (args) => args.query_string !== undefined || args.included_keywords !== undefined,
+    "Pass included_keywords for a basic alert or query_string for an advanced alert"
+  );
 
-export const UpdateAlertArgsSchema = z.object({
-  alert_id: z.string().describe("The alert ID to update"),
-  name: z.string().min(1).max(255).optional().describe("New alert name (1-255 characters)"),
-  description: z
-    .string()
-    .max(1000)
-    .optional()
-    .describe("New alert description (max 1000 characters)"),
-  color: z
-    .string()
-    .regex(/^#[0-9a-fA-F]{6}$/)
-    .optional()
-    .describe("New alert color code"),
-  included_keywords: z
-    .array(z.string())
-    .optional()
-    .describe(
-      "Keywords to include. Basic alerts only. Replaces the alert's list; leave out to keep it."
-    ),
-  required_keywords: z
-    .array(z.string())
-    .optional()
-    .describe(
-      "Required keywords. Basic alerts only. Replaces the alert's list; leave out to keep it, or send an empty list to clear it."
-    ),
-  excluded_keywords: z
-    .array(z.string())
-    .optional()
-    .describe(
-      "Excluded keywords. Basic alerts only. Replaces the alert's list; leave out to keep it."
-    ),
-  query_string: z
-    .string()
-    .min(1)
-    .optional()
-    .describe(
-      "Advanced query string. Advanced alerts only. Cannot be combined with included_keywords, required_keywords or excluded_keywords."
-    ),
-  languages: z
-    .array(z.string())
-    .optional()
-    .describe(
-      "Language codes from get_account's languages. The plan sets how many an alert can have."
-    ),
-  countries: z
-    .array(z.string())
-    .max(5)
-    .optional()
-    .describe(
-      "Country codes from get_account's countries, at most 5: only mentions from these countries are tracked. Ignored on an advanced alert: use source_country: in query_string."
-    ),
-  sources: z
-    .array(z.string())
-    .optional()
-    .describe("Sources to monitor, from get_account's sources."),
-  blocked_sites: z.array(z.string()).optional().describe("Domains to exclude from monitoring"),
-});
+export const UpdateAlertArgsSchema = z
+  .object({
+    alert_id: z.string().describe("The alert ID to update"),
+    name: z.string().min(1).max(255).optional().describe("New alert name (1-255 characters)"),
+    description: z
+      .string()
+      .max(1000)
+      .optional()
+      .describe("New alert description (max 1000 characters)"),
+    color: z
+      .string()
+      .regex(/^#[0-9a-fA-F]{6}$/)
+      .optional()
+      .describe("New alert color code"),
+    included_keywords: z
+      .array(z.string())
+      .optional()
+      .describe(
+        "Keywords to include. Basic alerts only. Replaces the alert's list; leave out to keep it."
+      ),
+    required_keywords: z
+      .array(z.string())
+      .optional()
+      .describe(
+        "Required keywords. Basic alerts only. Replaces the alert's list; leave out to keep it, or send an empty list to clear it."
+      ),
+    excluded_keywords: z
+      .array(z.string())
+      .optional()
+      .describe(
+        "Excluded keywords. Basic alerts only. Replaces the alert's list; leave out to keep it."
+      ),
+    query_string: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "Advanced query string. Advanced alerts only. Cannot be combined with included_keywords, required_keywords or excluded_keywords."
+      ),
+    languages: z
+      .array(z.string())
+      .optional()
+      .describe(
+        "Language codes from get_account's languages. The plan sets how many an alert can have."
+      ),
+    countries: z
+      .array(z.string())
+      .max(5)
+      .optional()
+      .describe(
+        "Country codes from get_account's countries, at most 5: only mentions from these countries are tracked. Ignored on an advanced alert: use source_country: in query_string."
+      ),
+    sources: z
+      .array(z.string())
+      .optional()
+      .describe("Sources to monitor, from get_account's sources."),
+    blocked_sites: z.array(z.string()).optional().describe("Domains to exclude from monitoring"),
+  })
+  .refine(
+    (args) =>
+      args.query_string === undefined ||
+      (args.included_keywords === undefined &&
+        args.required_keywords === undefined &&
+        args.excluded_keywords === undefined),
+    "query_string cannot be combined with included_keywords, required_keywords or excluded_keywords"
+  );
 
 export const SetAlertPausedArgsSchema = z.object({
   alert_id: z.string().describe("The alert ID to pause or resume"),
@@ -300,86 +323,123 @@ function mentionsDateTime(dayOffsetIfDateOnly: 0 | 1) {
     );
 }
 
-export const SearchMentionsArgsSchema = z.object({
-  alert_id: z.string().describe("The alert ID whose mentions to search"),
-  from: mentionsDateTime(0)
-    .optional()
-    .describe(
-      "First day to include (2026-11-01, from 00:00 UTC), or a date-time with Z or an offset (2026-11-01T08:00:00+01:00) at or after which mentions were published"
-    ),
-  to: mentionsDateTime(1)
-    .optional()
-    .describe(
-      "Last day to include (2026-11-30, until 24:00 UTC), or a date-time with Z or an offset before which mentions were published"
-    ),
-  tone: z
-    .array(z.number().int().min(-1).max(1))
-    .optional()
-    .describe(
-      "Only mentions with one of these tones: -1 negative, 0 neutral, 1 positive. Cannot be combined with unread, favorite, q, tag, or folder spam or trash; with q or tag, add tone:negative, tone:neutral or tone:positive to q instead."
-    ),
-  source: z
-    .string()
-    .optional()
-    .describe(
-      "Only mentions from this source, e.g. 'twitter', 'news' or 'web'. Needs search access."
-    ),
-  countries: z
-    .array(z.string().length(2))
-    .optional()
-    .describe("Only mentions from these countries (ISO 3166-1 alpha-2 codes)"),
-  folder: z
-    .enum(["inbox", "archive", "spam", "trash"])
-    .optional()
-    .describe(
-      "Only mentions in this folder. spam and trash cannot be combined with favorite or tone."
-    ),
-  unread: z
-    .boolean()
-    .optional()
-    .describe(
-      "true returns only unread mentions. Cannot be combined with favorite, q, tag or tone."
-    ),
-  favorite: z
-    .boolean()
-    .optional()
-    .describe(
-      "true returns only favorite mentions. Cannot be combined with unread, tone, or folder spam or trash."
-    ),
-  q: z
-    .string()
-    .min(1)
-    .optional()
-    .describe(
-      "Search query, e.g. 'tone:(neutral OR positive) language:en' or 'published_at:[2026-11-01 TO 2026-11-30]'. Needs search access. Cannot be combined with unread or tone."
-    ),
-  tag: z
-    .string()
-    .min(1)
-    .optional()
-    .describe(
-      "Only mentions with this tag, by the name listed in a mention's tags. Needs search access. Cannot be combined with unread or tone."
-    ),
-  sort: z
-    .enum([
-      "published_at",
-      "author_influence.score",
-      "direct_reach",
-      "cumulative_reach",
-      "domain_reach",
-    ])
-    .optional()
-    .describe(
-      "Order of the mentions. published_at, the default, lists the newest first; the others list the highest first and page through the first 1000 mentions only. Needs search access."
-    ),
-  limit: z.number().int().min(1).max(100).default(20).describe("Mentions per page, 1-100"),
-  next_page: z
-    .string()
-    .optional()
-    .describe(
-      "The next_page token of a previous result, to get the following page. Pass it with the same alert_id and no parameter other than limit: the token keeps the others."
-    ),
-});
+const EXCLUSIVE_MENTION_FILTERS = [
+  ["unread", "favorite"],
+  ["unread", "q"],
+  ["unread", "tag"],
+  ["unread", "tone"],
+  ["favorite", "tone"],
+  ["favorite", "folder"],
+  ["tone", "folder"],
+  ["tone", "q"],
+  ["tone", "tag"],
+] as const;
+
+export const SearchMentionsArgsSchema = z
+  .object({
+    alert_id: z.string().describe("The alert ID whose mentions to search"),
+    from: mentionsDateTime(0)
+      .optional()
+      .describe(
+        "First day to include (2026-11-01, from 00:00 UTC), or a date-time with Z or an offset (2026-11-01T08:00:00+01:00) at or after which mentions were published"
+      ),
+    to: mentionsDateTime(1)
+      .optional()
+      .describe(
+        "Last day to include (2026-11-30, until 24:00 UTC), or a date-time with Z or an offset before which mentions were published"
+      ),
+    tone: z
+      .array(z.number().int().min(-1).max(1))
+      .optional()
+      .describe(
+        "Only mentions with one of these tones: -1 negative, 0 neutral, 1 positive. Cannot be combined with unread, favorite, q, tag, or folder spam or trash; with q or tag, add tone:negative, tone:neutral or tone:positive to q instead."
+      ),
+    source: z
+      .string()
+      .optional()
+      .describe(
+        "Only mentions from this source, e.g. 'twitter', 'news' or 'web'. Needs search access."
+      ),
+    countries: z
+      .array(z.string().length(2))
+      .optional()
+      .describe("Only mentions from these countries (ISO 3166-1 alpha-2 codes)"),
+    folder: z
+      .enum(["inbox", "archive", "spam", "trash"])
+      .optional()
+      .describe(
+        "Only mentions in this folder. spam and trash cannot be combined with favorite or tone."
+      ),
+    unread: z
+      .boolean()
+      .optional()
+      .describe(
+        "true returns only unread mentions. Cannot be combined with favorite, q, tag or tone."
+      ),
+    favorite: z
+      .boolean()
+      .optional()
+      .describe(
+        "true returns only favorite mentions. Cannot be combined with unread, tone, or folder spam or trash."
+      ),
+    q: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "Search query, e.g. 'tone:(neutral OR positive) language:en' or 'published_at:[2026-11-01 TO 2026-11-30]'. Needs search access. Cannot be combined with unread or tone."
+      ),
+    tag: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "Only mentions with this tag, by the name listed in a mention's tags. Needs search access. Cannot be combined with unread or tone."
+      ),
+    sort: z
+      .enum([
+        "published_at",
+        "author_influence.score",
+        "direct_reach",
+        "cumulative_reach",
+        "domain_reach",
+      ])
+      .optional()
+      .describe(
+        "Order of the mentions. published_at, the default, lists the newest first; the others list the highest first and page through the first 1000 mentions only. Needs search access."
+      ),
+    limit: z.number().int().min(1).max(100).default(20).describe("Mentions per page, 1-100"),
+    next_page: z
+      .string()
+      .optional()
+      .describe(
+        "The next_page token of a previous result, to get the following page. Pass it with the same alert_id and no parameter other than limit: the token keeps the others."
+      ),
+  })
+  .superRefine(({ alert_id, limit, next_page, ...filters }, ctx) => {
+    if (next_page !== undefined) {
+      const other = Object.entries(filters).find(([, value]) => value !== undefined);
+      if (other) ctx.addIssue(`next_page cannot be combined with ${other[0]}`);
+      return;
+    }
+    const given = {
+      unread: filters.unread === true,
+      favorite: filters.favorite === true,
+      tone: filters.tone !== undefined,
+      q: filters.q !== undefined,
+      tag: filters.tag !== undefined,
+      folder: filters.folder === "spam" || filters.folder === "trash",
+    };
+    const conflict = EXCLUSIVE_MENTION_FILTERS.find(
+      ([first, second]) => given[first] && given[second]
+    );
+    if (conflict) {
+      const [first, second] = conflict;
+      ctx.addIssue(
+        `${first} cannot be combined with ${second === "folder" ? `folder ${filters.folder}` : second}`
+      );
+    }
+  });
 
 // JSON.parse reads a number beyond the double range, such as 1e400, as ±Infinity, which
 // z.number() rejects.
