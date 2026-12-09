@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `search_mentions` takes `from` and `to` instead of `before_date` and `not_before_date`, and `next_page` instead of `cursor`. A date in `to` includes that whole day in UTC, as in `get_alert_stats`; `since_id`, `include_children` and `timezone` are removed. `limit` goes from 1 to 100 and is 20 when omitted, where an omitted `limit` used to leave the page size to the API
 - **Breaking:** `fetch_alert_stats` is renamed `get_alert_stats` and returns the API's statistics as compact JSON instead of pretty-printed JSON
 - `get_alert_stats` makes `from` and `to` optional: `to` defaults to today and `from` to 6 days before `to`, both in `timezone` (UTC by default), so a call without them covers the 7 days ending today, which `P1W` and `P1M` widen to whole weeks or months as before
-- `get_alert_stats` says in its description what each option adds to the response
+- `get_alert_stats` says in its description what each option adds to the response, and that `tones_per_interval_stats` replaces `tones_total`
 - `get_alert_stats` says in the `favorite` description that `false` covers every mention, like leaving it out
 - `search_mentions` returns a `next_page` token that leads to the following page in every sort order; following the API's own link skipped or repeated mentions in every order but `published_at`
 - `search_mentions` rejects a combination of filters the API refuses or ignores, such as `unread` with `favorite` or `tone` with `q`, with a message naming both parameters, and sends `unread` and `favorite` only when they are `true`, since the API rejects `false`
