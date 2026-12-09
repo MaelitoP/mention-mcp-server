@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const GroupSchema = z.object({
+const GroupSchema = z.object({
   id: z.string(),
   name: z.string(),
 });
@@ -24,14 +24,14 @@ export const AccountDetailsResponseSchema = z.object({
   }),
 });
 
-export const LanguageSchema = z.record(
+const LanguageSchema = z.record(
   z.string(),
   z.object({
     name: z.string(),
   })
 );
 
-export const SourceSchema = z.record(
+const SourceSchema = z.record(
   z.string(),
   z.object({
     name: z.string(),
@@ -597,14 +597,7 @@ export const MentionsPerIntervalSchema = z.looseObject({ data: z.record(z.string
 
 export const PerIntervalSeriesSchema = z.looseObject({ data: z.record(z.string(), z.unknown()) });
 
-export type AppDataResponse = z.infer<typeof AppDataResponseSchema>;
-export type ListAlertsArgs = z.infer<typeof ListAlertsArgsSchema>;
-export type GetAlertArgs = z.infer<typeof GetAlertArgsSchema>;
 export type Alert = z.infer<typeof AlertSchema>;
-export type CreateAlertArgs = z.infer<typeof CreateAlertArgsSchema>;
-export type UpdateAlertArgs = z.infer<typeof UpdateAlertArgsSchema>;
-export type SetAlertPausedArgs = z.infer<typeof SetAlertPausedArgsSchema>;
-export type WeeklyBrandReportPromptArgs = z.infer<typeof WeeklyBrandReportPromptArgsSchema>;
 export type SearchMentionsArgs = z.infer<typeof SearchMentionsArgsSchema>;
 export type MentionsResponse = z.infer<typeof MentionsResponseSchema>;
 export type GetAlertStatsArgs = z.infer<typeof GetAlertStatsArgsSchema>;
