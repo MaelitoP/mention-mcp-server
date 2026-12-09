@@ -87,7 +87,7 @@ export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionA
     {
       title: "Get Alert Stats",
       description:
-        "Get mention statistics for one or more alerts per day, week or month. Without from and to, the range is the 7 days ending today in timezone, which P1W and P1M widen to whole weeks or months. stats has an entry per alert ID with mentions_per_interval (mentions per interval, keyed by its first day, with avg, max, min and total), tones_total (mentions per tone: -1 negative, 0 neutral, 1 positive), languages_total and sources_total; tones_per_interval_stats, reach_per_interval_stats, influencers, country_stats and week_day_stats add what their descriptions say. from and to give the range the statistics cover, and partial: true means they are still being generated, so call again later.",
+        "Get mention statistics for one or more alerts per day, week or month. Without from and to, the range is the 7 days ending today in timezone, which P1W and P1M widen to whole weeks or months. stats has an entry per alert ID with mentions_per_interval (mentions per interval, keyed by its first day, with avg, max, min and total), tones_total (mentions per tone: -1 negative, 0 neutral, 1 positive), languages_total and sources_total. tones_per_interval_stats replaces tones_total with tones_per_interval. reach_per_interval_stats, influencers, country_stats and week_day_stats add what their descriptions say. from and to give the range the statistics cover, and partial: true means they are still being generated, so call again later.",
       inputSchema: GetAlertStatsArgsSchema,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
