@@ -220,6 +220,7 @@ export const UpdateAlertArgsSchema = z.object({
     ),
   query_string: z
     .string()
+    .min(1)
     .optional()
     .describe(
       "Advanced query string. Advanced alerts only. Cannot be combined with included_keywords, required_keywords or excluded_keywords."
