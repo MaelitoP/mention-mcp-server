@@ -105,6 +105,11 @@ function permalink(mention: Mention): string | undefined {
   return undefined;
 }
 
+// An out-of-range response number parses as ±Infinity, which JSON.stringify writes as null.
+function omitInfinity(_key: string, value: unknown) {
+  return typeof value === "number" && !Number.isFinite(value) ? undefined : value;
+}
+
 function compactMention(mention: Mention) {
   return {
     id: mention.id,
@@ -199,7 +204,7 @@ export function registerSearchMentionsTool(server: McpServer, apiClient: Mention
       return {
         content: [
           ...(notes.length > 0 ? [{ type: "text" as const, text: notes.join(" ") }] : []),
-          { type: "text" as const, text: JSON.stringify(result) },
+          { type: "text" as const, text: JSON.stringify(result, omitInfinity) },
         ],
       };
     }
