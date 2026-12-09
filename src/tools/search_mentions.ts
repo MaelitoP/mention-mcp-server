@@ -22,36 +22,6 @@ const PageSchema = z.object({
 
 type Page = z.infer<typeof PageSchema>;
 
-const exclusiveFilters = [
-  ["unread", "favorite"],
-  ["unread", "q"],
-  ["unread", "tag"],
-  ["unread", "tone"],
-  ["favorite", "tone"],
-  ["favorite", "folder"],
-  ["tone", "folder"],
-  ["tone", "q"],
-  ["tone", "tag"],
-] as const;
-
-// Not a .refine: McpServer lists a zod v3 ZodEffects input schema as an object without properties.
-function rejectExclusiveFilters(filters: Filters) {
-  const set = {
-    unread: filters.unread === true,
-    favorite: filters.favorite === true,
-    tone: filters.tone !== undefined,
-    q: filters.q !== undefined,
-    tag: filters.tag !== undefined,
-    folder: filters.folder === "spam" || filters.folder === "trash",
-  };
-  for (const [first, second] of exclusiveFilters) {
-    if (set[first] && set[second]) {
-      const named = second === "folder" ? `folder ${filters.folder}` : second;
-      throw new Error(`${first} cannot be combined with ${named}`);
-    }
-  }
-}
-
 function firstPage(filters: Filters): Page {
   // In every order but published_at, the API's _links.more does not lead to the next page, so pages
   // are offsets into one query whose before_date is fixed, keeping later mentions from shifting them.
@@ -138,17 +108,7 @@ export function registerSearchMentionsTool(server: McpServer, apiClient: Mention
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ alert_id, limit, next_page, ...filters }) => {
-      let page: Page;
-      if (next_page === undefined) {
-        rejectExclusiveFilters(filters);
-        page = firstPage(filters);
-      } else {
-        const other = Object.entries(filters).find(([, value]) => value !== undefined);
-        if (other) {
-          throw new Error(`next_page cannot be combined with ${other[0]}`);
-        }
-        page = decodePage(next_page);
-      }
+      const page = next_page === undefined ? firstPage(filters) : decodePage(next_page);
 
       const accountId = await apiClient.getAccountId();
 

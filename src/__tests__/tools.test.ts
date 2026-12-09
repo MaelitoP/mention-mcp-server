@@ -3,6 +3,7 @@ import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { afterEach, beforeEach, describe, expect, it, type Mock, onTestFinished, vi } from "vitest";
 import { MentionAPIClient } from "../api-client.js";
 import { createServer } from "../server.js";
+import { CreateAlertArgsSchema, UpdateAlertArgsSchema } from "../types.js";
 
 vi.mock("../logger.js", () => ({
   logError: vi.fn(),
@@ -188,6 +189,16 @@ describe("MCP server", () => {
         "properties.limit",
         expect.objectContaining({ default: 20, maximum: 100 })
       );
+    });
+
+    it.each([
+      { name: "create_alert", schema: CreateAlertArgsSchema },
+      { name: "update_alert", schema: UpdateAlertArgsSchema },
+    ])("should list every parameter of $name", async ({ name, schema }) => {
+      const { tools } = await client.listTools();
+      const tool = tools.find((t) => t.name === name);
+
+      expect(Object.keys(tool?.inputSchema.properties ?? {})).toEqual(Object.keys(schema.shape));
     });
 
     it("should not expose noise_detection on any tool", async () => {
@@ -998,7 +1009,7 @@ describe("MCP server", () => {
 
       expect(result).toEqual(
         errorResult(
-          "query_string cannot be combined with included_keywords, required_keywords, excluded_keywords or monitored_website"
+          "Input validation error: Invalid arguments for tool create_alert: query_string cannot be combined with included_keywords, required_keywords, excluded_keywords or monitored_website"
         )
       );
       expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
@@ -1013,7 +1024,7 @@ describe("MCP server", () => {
 
       expect(result).toEqual(
         errorResult(
-          "Pass included_keywords for a basic alert or query_string for an advanced alert"
+          "Input validation error: Invalid arguments for tool create_alert: Pass included_keywords for a basic alert or query_string for an advanced alert"
         )
       );
       expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
@@ -1115,7 +1126,7 @@ describe("MCP server", () => {
 
         expect(result).toEqual(
           errorResult(
-            "query_string cannot be combined with included_keywords, required_keywords or excluded_keywords"
+            "Input validation error: Invalid arguments for tool update_alert: query_string cannot be combined with included_keywords, required_keywords or excluded_keywords"
           )
         );
         expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
@@ -1534,7 +1545,11 @@ describe("MCP server", () => {
     ])("should reject %j", async (args, message) => {
       const result = await callTool("search_mentions", { alert_id: "alert-1", ...args });
 
-      expect(result).toEqual(errorResult(message));
+      expect(result).toEqual(
+        errorResult(
+          `Input validation error: Invalid arguments for tool search_mentions: ${message}`
+        )
+      );
       expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
     });
 

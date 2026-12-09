@@ -32,13 +32,6 @@ export function registerUpdateAlertTool(server: McpServer, apiClient: MentionAPI
         required_keywords !== undefined ||
         excluded_keywords !== undefined;
 
-      // Not a .refine: McpServer lists a zod v3 ZodEffects input schema as an object without properties.
-      if (query_string !== undefined && hasKeywords) {
-        throw new Error(
-          "query_string cannot be combined with included_keywords, required_keywords or excluded_keywords"
-        );
-      }
-
       const accountId = await apiClient.getAccountId();
 
       const requestBody: Record<string, unknown> = { ...updateData };
