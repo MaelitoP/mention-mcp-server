@@ -56,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `create_alert` call that the API accepts but whose response is empty, not JSON or not shaped as expected returns the unexpected-response message followed by a note that the alert was probably created, with its `id` when the response has one, that `create_alert` must not be called again for it and that `list_alerts` finds it, instead of an error that invites a retry and so a duplicate alert
 - `update_alert` rejects an empty `query_string` with an input validation error naming the parameter, as `create_alert` does, instead of sending an empty query to the API
 - `search_mentions` leaves out a mention's `reach`, `tone` or `children` when the API gives a number beyond the range of a double, such as `1e400`, instead of failing the whole page with an unexpected-response error. A direct reach out of range leaves `reach` out rather than giving the domain reach in its place
+- `get_alert_stats` rejects a `to` after today in `timezone` with `to cannot be after today, <today> in <timezone>`, instead of returning 0 for each interval after today and counting those intervals in the `avg` and `min` of `mentions_per_interval`. Its description says that the interval containing today counts only the mentions found so far, while that `avg` and `min` include it like a complete interval
 
 ## [1.5.0] - 2026-11-25
 

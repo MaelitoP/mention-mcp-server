@@ -432,7 +432,7 @@ export const GetAlertStatsArgsSchema = z.object({
   to: statsDateTime("23:59:59")
     .optional()
     .describe(
-      "Last day to include, in timezone, e.g. 2026-11-30 to end on 30 November, not 2026-12-01. Defaults to today in timezone. Any time of day, fractional seconds or trailing Z is ignored."
+      "Last day to include, in timezone, e.g. 2026-11-30 to end on 30 November, not 2026-12-01. Defaults to, and cannot be after, today in timezone. Any time of day, fractional seconds or trailing Z is ignored."
     ),
   timezone: z
     .string()

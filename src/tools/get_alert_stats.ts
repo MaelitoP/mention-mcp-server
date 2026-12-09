@@ -87,12 +87,17 @@ export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionA
     {
       title: "Get Alert Stats",
       description:
-        "Get mention statistics for one or more alerts per day, week or month. Without from and to, the range is the 7 days ending today in timezone, which P1W and P1M widen to whole weeks or months. stats has an entry per alert ID with mentions_per_interval (mentions per interval, keyed by its first day, with avg, max, min and total), tones_total (mentions per tone: -1 negative, 0 neutral, 1 positive), languages_total and sources_total. tones_per_interval_stats replaces tones_total with tones_per_interval. reach_per_interval_stats, influencers, country_stats and week_day_stats add what their descriptions say. from and to give the range the statistics cover, and partial: true means they are still being generated, so call again later.",
+        "Get mention statistics for one or more alerts per day, week or month. Without from and to, the range is the 7 days ending today in timezone, which P1W and P1M widen to whole weeks or months. stats has an entry per alert ID with mentions_per_interval (mentions per interval, keyed by its first day, with avg, max, min and total), tones_total (mentions per tone: -1 negative, 0 neutral, 1 positive), languages_total and sources_total. The interval that contains today is not over: it counts only the mentions found so far, and the avg and min of mentions_per_interval include it like a complete interval. tones_per_interval_stats replaces tones_total with tones_per_interval. reach_per_interval_stats, influencers, country_stats and week_day_stats add what their descriptions say. from and to give the range the statistics cover, and partial: true means they are still being generated, so call again later.",
       inputSchema: GetAlertStatsArgsSchema,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async (args) => {
-      const to = args.to ?? `${todayIn(args.timezone ?? "UTC")}T23:59:59.0`;
+      const timezone = args.timezone ?? "UTC";
+      const today = todayIn(timezone);
+      if (args.to !== undefined && args.to.slice(0, 10) > today) {
+        throw new Error(`to cannot be after today, ${today} in ${timezone}`);
+      }
+      const to = args.to ?? `${today}T23:59:59.0`;
       const from = args.from ?? `${sixDaysBefore(to.slice(0, 10))}T00:00:00.0`;
       const rangeEnd = widenedRangeEnd(to, args.interval);
 
