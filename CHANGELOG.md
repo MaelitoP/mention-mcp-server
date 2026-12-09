@@ -55,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `search_mentions` and `get_alert_stats` reject a `from` or `to` whose day does not exist in the calendar, such as `2026-11-00`, `2026-11-31` or `2026-13-01`, with an input validation error naming the parameter, instead of failing with `Invalid time value` or covering a range other than the one asked for
 - A `create_alert` call that the API accepts but whose response is empty, not JSON or not shaped as expected returns the unexpected-response message followed by a note that the alert was probably created, with its `id` when the response has one, that `create_alert` must not be called again for it and that `list_alerts` finds it, instead of an error that invites a retry and so a duplicate alert
 - `update_alert` rejects an empty `query_string` with an input validation error naming the parameter, as `create_alert` does, instead of sending an empty query to the API
+- `search_mentions` leaves out a mention's `reach`, `tone` or `children` when the API gives a number beyond the range of a double, such as `1e400`, instead of failing the whole page with an unexpected-response error. A direct reach out of range leaves `reach` out rather than giving the domain reach in its place
 
 ## [1.5.0] - 2026-11-25
 

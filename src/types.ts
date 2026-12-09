@@ -371,6 +371,13 @@ export const SearchMentionsArgsSchema = z.object({
     ),
 });
 
+// JSON.parse reads a number beyond the double range, such as 1e400, as ±Infinity, which
+// z.number() rejects.
+const NumberOrInfinitySchema = z.union([
+  z.number(),
+  z.literal([Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]),
+]);
+
 export const MentionsResponseSchema = z.object({
   mentions: z.array(
     z.object({
@@ -386,13 +393,13 @@ export const MentionsResponseSchema = z.object({
         .object({ twitter: z.object({ id_str: z.string().nullish() }).nullish() })
         .nullish()
         .catch(undefined),
-      tone: z.number().nullish(),
-      direct_reach: z.number().nullish(),
-      domain_reach: z.number().nullish(),
+      tone: NumberOrInfinitySchema.nullish(),
+      direct_reach: NumberOrInfinitySchema.nullish(),
+      domain_reach: NumberOrInfinitySchema.nullish(),
       author_influence: z.object({ name: z.string().nullish() }).nullish(),
       country: z.string().nullish(),
       tags: z.array(z.object({ name: z.string() })).nullish(),
-      children: z.object({ total: z.number() }).nullish(),
+      children: z.object({ total: NumberOrInfinitySchema }).nullish(),
     })
   ),
   search_access_denied: z.boolean().nullish(),

@@ -1279,6 +1279,44 @@ describe("MCP server", () => {
       expect(pageOf(result).mentions.map((m) => m.url)).toEqual([url]);
     });
 
+    it("should leave out the numbers beyond the range of a double instead of failing the page", async () => {
+      const body = JSON.stringify({
+        mentions: [
+          { ...forumMention, domain_reach: "overflow", children: { total: "overflow" } },
+          { ...tweetMention, tone: "-overflow", direct_reach: "overflow", domain_reach: 800 },
+        ],
+      })
+        .replaceAll('"overflow"', "1e400")
+        .replace('"-overflow"', "-1e400");
+      const realClient = await connectWithFetch(async (url) =>
+        String(url).endsWith("/accounts/me")
+          ? Response.json({ account: { id: "test-account" } })
+          : new Response(body)
+      );
+
+      const result = await realClient.callTool({
+        name: "search_mentions",
+        arguments: { alert_id: "alert-1" },
+      });
+
+      expect(pageOf(result).mentions).toEqual([
+        {
+          id: "5003",
+          published_at: "2026-11-24T07:00:00.0+00:00",
+          source: "forums",
+          title: "Example Corp office thread",
+          tone: 0,
+        },
+        {
+          id: "5002",
+          published_at: "2026-11-24T08:00:00.0+00:00",
+          source: "twitter",
+          url: "https://x.com/i/status/1234567890",
+          country: "US",
+        },
+      ]);
+    });
+
     it("should say when the plan has no search access", async () => {
       mockApiClient.makeRequest.mockResolvedValue({ mentions: [], search_access_denied: true });
 
