@@ -1607,8 +1607,14 @@ describe("MCP server", () => {
       );
     });
 
-    const statsResponse = (mentionsPerInterval: unknown) => ({
-      stats: { "alert-123": { alert_id: "alert-123", mentions_per_interval: mentionsPerInterval } },
+    const statsResponse = (mentionsPerInterval: unknown, otherSeries = {}) => ({
+      stats: {
+        "alert-123": {
+          alert_id: "alert-123",
+          mentions_per_interval: mentionsPerInterval,
+          ...otherSeries,
+        },
+      },
     });
 
     const parsedText = (result: Awaited<ReturnType<typeof callTool>>) =>
@@ -1681,6 +1687,57 @@ describe("MCP server", () => {
       });
     });
 
+    it("should drop the last day's bucket of a P1W range from the tones and reach series", async () => {
+      const tones = {
+        "2026-11-09": { "-1": 5, "0": 5, "1": 10 },
+        "2026-11-16": { "-1": 10, "0": 10, "1": 20 },
+      };
+      const reach = {
+        "2026-11-09": { sum: 900, max: 500, avg: 45 },
+        "2026-11-16": { sum: 1200, max: 800, avg: 30 },
+      };
+      const emptyReach = { "2026-11-22": { sum: 0, max: 0, avg: 0 } };
+      mockApiClient.makeRequest.mockResolvedValue(
+        statsResponse(
+          {
+            avg: 20,
+            max: 40,
+            min: 0,
+            total: 60,
+            data: { "2026-11-09": 20, "2026-11-16": 40, "2026-11-22": 0 },
+          },
+          {
+            tones_per_interval: {
+              total: 60,
+              data: { ...tones, "2026-11-22": { "-1": 0, "0": 0, "1": 0 } },
+            },
+            direct_reach_per_interval: { data: { ...reach, ...emptyReach } },
+            cumulative_reach_per_interval: { data: { ...reach, ...emptyReach } },
+            domain_reach_per_interval: { data: { ...reach, ...emptyReach } },
+          }
+        )
+      );
+
+      const result = await callTool("get_alert_stats", {
+        alerts: ["alert-123"],
+        from: "2026-11-09",
+        to: "2026-11-18",
+        interval: "P1W",
+      });
+
+      expect(parsedText(result)).toEqual(
+        statsResponse(
+          { avg: 30, max: 40, min: 20, total: 60, data: { "2026-11-09": 20, "2026-11-16": 40 } },
+          {
+            tones_per_interval: { total: 60, data: tones },
+            direct_reach_per_interval: { data: reach },
+            cumulative_reach_per_interval: { data: reach },
+            domain_reach_per_interval: { data: reach },
+          }
+        )
+      );
+    });
+
     it.each([
       ["P1W", "2026-11-18", "2026-11-22"],
       ["P1W", "2026-11-22", "2026-11-22"],
@@ -1732,13 +1789,24 @@ describe("MCP server", () => {
         interval: "P1W",
         from: "2026-11-09",
         to: "2026-11-22",
-        response: statsResponse({
-          avg: 30,
-          max: 50,
-          min: 10,
-          total: 60,
-          data: { "2026-11-16": 50, "2026-11-22": 10 },
-        }),
+        response: statsResponse(
+          {
+            avg: 30,
+            max: 50,
+            min: 10,
+            total: 60,
+            data: { "2026-11-16": 50, "2026-11-22": 10 },
+          },
+          {
+            tones_per_interval: {
+              total: 60,
+              data: {
+                "2026-11-16": { "-1": 10, "0": 10, "1": 30 },
+                "2026-11-22": { "-1": 0, "0": 5, "1": 5 },
+              },
+            },
+          }
+        ),
       },
       {
         case: "P1W stats for a to that is not a calendar day",

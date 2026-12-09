@@ -5,6 +5,7 @@ import {
   type GetAlertStatsArgs,
   GetAlertStatsArgsSchema,
   MentionsPerIntervalSchema,
+  PerIntervalSeriesSchema,
   StatsResponseSchema,
 } from "../types.js";
 
@@ -42,25 +43,40 @@ function widenedRangeEnd(to: string, interval: GetAlertStatsArgs["interval"]): s
   return Number.isNaN(day.getTime()) ? undefined : day.toISOString().slice(0, 10);
 }
 
-// P1W and P1M answers end with a 0 bucket keyed on the range's last day, which the API counts in
-// avg and min. max and total are kept: a 0 changes neither.
+const TONES_AND_REACH_SERIES = [
+  "tones_per_interval",
+  "direct_reach_per_interval",
+  "cumulative_reach_per_interval",
+  "domain_reach_per_interval",
+] as const;
+
+function withoutDay<T>(buckets: Record<string, T>, day: string): Record<string, T> {
+  return Object.fromEntries(Object.entries(buckets).filter(([key]) => key !== day));
+}
+
+// P1W and P1M answers end every series with an empty bucket on the range's last day, which the API
+// counts in the avg and min of mentions_per_interval. It is dropped from every series when that
+// day's mentions count is 0.
 function withoutRangeEndBucket(response: unknown, rangeEnd: string): unknown {
   const parsed = StatsResponseSchema.safeParse(response);
   if (!parsed.success) return response;
   for (const alertStats of Object.values(parsed.data.stats)) {
-    const { success, data: mentionsPerInterval } = MentionsPerIntervalSchema.safeParse(
-      alertStats.mentions_per_interval
-    );
-    if (!success || mentionsPerInterval.data[rangeEnd] !== 0) continue;
-    const buckets = Object.entries(mentionsPerInterval.data).filter(([day]) => day !== rangeEnd);
-    const counts = buckets.map(([, count]) => count);
+    const mentions = MentionsPerIntervalSchema.safeParse(alertStats.mentions_per_interval);
+    if (!mentions.success || mentions.data.data[rangeEnd] !== 0) continue;
+    const data = withoutDay(mentions.data.data, rangeEnd);
+    const counts = Object.values(data);
     const sum = counts.reduce((total, count) => total + count, 0);
     alertStats.mentions_per_interval = {
-      ...mentionsPerInterval,
-      data: Object.fromEntries(buckets),
+      ...mentions.data,
+      data,
       avg: counts.length === 0 ? 0 : sum / counts.length,
       min: counts.length === 0 ? 0 : Math.min(...counts),
     };
+    for (const name of TONES_AND_REACH_SERIES) {
+      const series = PerIntervalSeriesSchema.safeParse(alertStats[name]);
+      if (!series.success) continue;
+      alertStats[name] = { ...series.data, data: withoutDay(series.data.data, rangeEnd) };
+    }
   }
   return parsed.data;
 }
