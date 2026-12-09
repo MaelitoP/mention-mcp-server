@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   AppDataResponseSchema,
   CreateAlertArgsSchema,
-  GetAlertArgsSchema,
   ListAlertsArgsSchema,
   UpdateAlertArgsSchema,
 } from "../types.js";
