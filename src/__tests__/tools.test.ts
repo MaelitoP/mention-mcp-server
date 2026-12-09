@@ -1648,7 +1648,7 @@ describe("MCP server", () => {
       ["2026-11-01", "2026-11-01T00:00:00.0", "2026-11-01T23:59:59.0"],
       ["2026-11-01T00:00:00Z", "2026-11-01T00:00:00.0", "2026-11-01T00:00:00.0"],
       ["2026-11-01T08:30:15.123Z", "2026-11-01T08:30:15.0", "2026-11-01T08:30:15.0"],
-      ["2028-02-29", "2028-02-29T00:00:00.0", "2028-02-29T23:59:59.0"],
+      ["2024-02-29", "2024-02-29T00:00:00.0", "2024-02-29T23:59:59.0"],
     ])("should send %j as from %j and as to %j", async (input, from, to) => {
       mockApiClient.makeRequest.mockResolvedValue({});
 
@@ -1697,7 +1697,13 @@ describe("MCP server", () => {
         extraQuery: [["timezone", "Europe/Berlin"]],
       },
       { args: { from: "2026-11-01" }, from: "2026-11-01", to: "2026-11-25", extraQuery: [] },
-      { args: { to: "2026-12-03" }, from: "2026-11-27", to: "2026-12-03", extraQuery: [] },
+      { args: { to: "2026-11-20" }, from: "2026-11-14", to: "2026-11-20", extraQuery: [] },
+      {
+        args: { to: "2026-11-26", timezone: "Europe/Berlin" },
+        from: "2026-11-20",
+        to: "2026-11-26",
+        extraQuery: [["timezone", "Europe/Berlin"]],
+      },
     ])("should default a missing from or to with $args", async ({ args, from, to, extraQuery }) => {
       vi.useFakeTimers({ toFake: ["Date"] });
       onTestFinished(() => {
@@ -1716,6 +1722,30 @@ describe("MCP server", () => {
           ...extraQuery,
         ])}`
       );
+    });
+
+    it.each([
+      { args: { to: "2026-11-26" }, today: "2026-11-25 in UTC" },
+      {
+        args: { to: "2026-11-27T00:00:00", timezone: "Europe/Berlin" },
+        today: "2026-11-26 in Europe/Berlin",
+      },
+    ])("should reject a to after today with $args", async ({ args, today }) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      vi.setSystemTime(new Date("2026-11-25T23:30:00.000Z"));
+
+      const result = await callTool("get_alert_stats", {
+        alerts: ["alert-123"],
+        interval: "P1D",
+        ...args,
+      });
+
+      expect(result).toEqual(errorResult(`to cannot be after today, ${today}`));
+      expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
+      expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
 
     const statsResponse = (mentionsPerInterval: unknown, otherSeries = {}) => ({
@@ -1852,10 +1882,10 @@ describe("MCP server", () => {
     it.each([
       ["P1W", "2026-11-18", "2026-11-22"],
       ["P1W", "2026-11-22", "2026-11-22"],
-      ["P1W", "2026-12-29", "2027-01-03"],
+      ["P1W", "2025-12-30", "2026-01-04"],
       ["P1M", "2026-11-10", "2026-11-30"],
-      ["P1M", "2026-12-10", "2026-12-31"],
-      ["P1M", "2028-02-10", "2028-02-29"],
+      ["P1M", "2025-12-10", "2025-12-31"],
+      ["P1M", "2024-02-10", "2024-02-29"],
     ])("should drop the 0 bucket of a %s range ending %s on %s", async (interval, to, rangeEnd) => {
       mockApiClient.makeRequest.mockResolvedValue(
         statsResponse({ avg: 0, max: 0, min: 0, total: 0, data: { [rangeEnd]: 0 } })
