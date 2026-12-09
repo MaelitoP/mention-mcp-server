@@ -2,28 +2,31 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![NPM Version](https://img.shields.io/npm/v/@maelitop/mention-mcp-server.svg)](https://www.npmjs.com/package/@maelitop/mention-mcp-server)
-[![NPM Downloads](https://img.shields.io/npm/dm/@maelitop/mention-mcp-server.svg)](https://www.npmjs.com/package/@MaelitoP/mention-mcp-server)
+[![NPM Downloads](https://img.shields.io/npm/dm/@maelitop/mention-mcp-server.svg)](https://www.npmjs.com/package/@maelitop/mention-mcp-server)
 
-A [Model Context Protocol (MCP)](https://modelcontextprotocol.io/introduction) server for social listening and monitoring through the Mention API. Built with TypeScript, comprehensive error handling, structured logging, and modular architecture.
+A [Model Context Protocol (MCP)](https://modelcontextprotocol.io/introduction) server for [Mention](https://mention.com), the media monitoring service. It lets an AI assistant such as Claude read your Mention alerts, search their mentions and get mention statistics, and create, update, pause or resume alerts, through the [Mention API](https://dev.mention.com).
 
-## Supported Tools
+## Requirements
 
-| Tool | Description |
-|------|-------------|
-| `get_account` | Get the account's groups, plan access and alert limit, and the language, source and country codes alerts accept |
-| `list_alerts` | List alerts as compact records with a one-line query summary, and a cursor when more remain |
-| `get_alert` | Get an alert's query and settings; the editable ones use `update_alert`'s parameter names |
-| `create_alert` | Create an alert from keywords or a Boolean query and return it as `get_alert` does |
-| `update_alert` | Modify existing alert criteria and settings |
-| `set_alert_paused` | Pause or resume monitoring for an alert |
-| `search_mentions` | Search an alert's mentions, returned as compact records with a next-page token |
-| `get_alert_stats` | Get mention, tone, reach, country and influencer statistics per day, week or month for alerts, over the last 7 days by default |
+- A Mention account and an API access token for it (see below)
+- Node.js 22 or later: the clients below start the server with `npx`
 
-## Installation & Usage
+## Get a Mention API access token
 
-### Quick Start with Claude Desktop
+1. Sign in to the Mention developer site with your Mention account and create an application at https://dev.mention.com/apps/create.
+2. Open the application from https://dev.mention.com/apps. Its access token is at the bottom of the page.
 
-Add the following to your Claude Desktop configuration file:
+The token gives full access to your Mention account, as the [API documentation](https://dev.mention.com/current/src/index.html) says: anyone who has it can do anything the API allows on the account. Keep it out of shared files and version control.
+
+This server uses part of that access: it has no tool that deletes anything. With `MENTION_READ_ONLY=true` it registers only the tools that read, so a model cannot create, update, pause or resume alerts through it. The token itself keeps full access.
+
+## Install
+
+Replace `your_api_key` with the access token in the configuration of your client.
+
+### Claude Desktop
+
+Open Settings > Developer > Edit Config, or the file directly: `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows. Add the server under `mcpServers`, then quit and restart Claude Desktop:
 
 ```json
 {
@@ -32,69 +35,131 @@ Add the following to your Claude Desktop configuration file:
       "command": "npx",
       "args": ["-y", "@maelitop/mention-mcp-server"],
       "env": {
-        "MENTION_API_KEY": "your_mention_api_key_here"
+        "MENTION_API_KEY": "your_api_key"
       }
     }
   }
 }
 ```
 
-### Environment Variables
+### Claude Code
+
+```bash
+claude mcp add --env MENTION_API_KEY=your_api_key --transport stdio mention -- npx -y @maelitop/mention-mcp-server
+```
+
+This adds the server for you in the current project. Add `--scope user` before `--` to use it in every project.
+
+### Cursor
+
+Add the server to `~/.cursor/mcp.json` to use it in every project, or to `.cursor/mcp.json` in one project:
+
+```json
+{
+  "mcpServers": {
+    "mention": {
+      "command": "npx",
+      "args": ["-y", "@maelitop/mention-mcp-server"],
+      "env": {
+        "MENTION_API_KEY": "your_api_key"
+      }
+    }
+  }
+}
+```
+
+### VS Code
+
+Add the server to `~/.copilot/mcp-config.json` (`$COPILOT_HOME/mcp-config.json` when `COPILOT_HOME` is set), the personal MCP configuration of VS Code's Copilot agent:
+
+```json
+{
+  "mcpServers": {
+    "mention": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@maelitop/mention-mcp-server"],
+      "env": {
+        "MENTION_API_KEY": "${MENTION_API_KEY}"
+      },
+      "tools": ["*"]
+    }
+  }
+}
+```
+
+`${MENTION_API_KEY}` is read from the environment VS Code runs in, so set `MENTION_API_KEY` there, for example in your shell profile before starting VS Code with `code`. See the [VS Code MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration).
+
+### First question
+
+Ask "Which Mention alerts do I have?". The assistant calls `list_alerts` to answer.
+
+## Tools
+
+| Tool | Changes data | Description |
+|------|--------------|-------------|
+| `get_account` | No | Get the account's groups, what its plan includes and its alert limit, and the language, source and country codes alerts accept |
+| `list_alerts` | No | List alerts as compact records with a one-line query summary, and a cursor when more remain |
+| `get_alert` | No | Get an alert's query and settings, named as `update_alert`'s parameters, and the social pages it monitors |
+| `create_alert` | Yes | Create an alert from keywords or a Boolean query and return it as `get_alert` does |
+| `update_alert` | Yes | Change an alert's name, description, color, keywords or query, languages, countries, sources or blocked sites, and return it as `get_alert` does |
+| `set_alert_paused` | Yes | Pause or resume monitoring for an alert |
+| `search_mentions` | No | Search an alert's mentions by date, tone, source, country, folder, tag or search query, returned as compact records with a next-page token |
+| `get_alert_stats` | No | Get mention, tone, reach, country and influencer statistics per day, week or month for alerts, over the last 7 days by default |
+
+With `MENTION_READ_ONLY=true`, the three tools that change data are not registered.
+
+The server also has one prompt, `weekly-brand-report`. It takes `alerts`, the names or ids of the alerts separated by commas, and an optional `period`, the 7 days ending today by default, and asks the model for a report on mentions per day, tone, sources and the mentions with the highest reach.
+
+## Example prompts
+
+- Which Mention alerts do I have, and which ones are paused?
+- Show me the 10 latest negative mentions of my Acme alert.
+- How many mentions did my Acme alert get per day over the last 7 days, and what share was negative?
+- Which social posts about Acme had the highest reach in November? (needs search access, see below)
+- Create an alert named "Acme launch" that tracks "Acme Rocket" in English and French news and blogs.
+- Add "jobs" to the excluded keywords of my Acme alert.
+
+## Plan requirements
+
+What the tools can do depends on the account's Mention plan. `get_account` reports it:
+
+- `advanced_query_access`: `create_alert` accepts `query_string`, an advanced Boolean query, only when it is `true`. Otherwise, create the alert from keywords.
+- `search_access`: `search_mentions` needs it for `sort`, `source`, `q` and `tag`, and so does the `weekly-brand-report` prompt, which sorts mentions by reach. Without it, the API returns no mentions and the result says why.
+- `statistics_access`: whether the plan includes statistics, which `get_alert_stats` reads.
+- `max_alerts`: how many alerts the plan allows.
+
+The plan also sets how many languages an alert can have, and whether `query_string` can use wildcards. When the plan does not allow a request, the tool returns the reason the Mention API gives, such as `Access denied: <reason>`.
+
+## Limitations
+
+- The Mention API does not return the text of every mention. According to its [guides](https://dev.mention.com/current/src/guides/index.html), it leaves out the text of tweets, the title and description of Facebook, Instagram and LinkedIn posts, and the title and description of YouTube videos. `search_mentions` returns these mentions with the `url` the API gives, or a link built from their ids for tweets and Facebook posts and comments, and says how many mentions of the page have no title or text.
+- `search_mentions` sorted by anything but `published_at` pages through the first 1000 mentions only. Narrow the search with `from` and `to` to reach the others.
+- In `get_alert_stats`, the interval that contains today counts only the mentions found so far, and `to` cannot be after today.
+- `update_alert` cannot change an alert's query type, basic or advanced, its monitored website or the social pages it monitors.
+- No tool deletes an alert or changes a mention, such as its tags, folder or read state.
+
+## Environment variables
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `MENTION_API_KEY` | Your Mention API key (required) | - |
+| `MENTION_API_KEY` | Your Mention API access token (required). Without it the server stops at startup | - |
 | `MENTION_API_BASE_URL` | Custom API base URL | `https://web.mention.com/api` |
-| `MCP_LOG_LEVEL` | Logging level (`debug`, `info`, `warn`, `error`) | `info` |
-| `MCP_REQUEST_TIMEOUT` | Request timeout in milliseconds, a whole number from `1` to `2147483647` | `30000` |
+| `MCP_LOG_LEVEL` | Logging level (`debug`, `info`, `warn`, `error`); any other value is read as `info`. Logs are JSON lines on standard error | `info` |
+| `MCP_REQUEST_TIMEOUT` | Request timeout in milliseconds, a whole number from `1` to `2147483647`; an empty value uses the default. Any other value stops the server at startup | `30000` |
 | `MENTION_READ_ONLY` | `true` registers only the read-only tools (`get_account`, `list_alerts`, `get_alert`, `search_mentions`, `get_alert_stats`), so alerts cannot be created, updated, paused or unpaused; `false`, an empty value or leaving it unset registers every tool. Any other value stops the server at startup | `false` |
 
-### Shutdown
+## Shutdown
 
 The server stops reading requests when the client closes its standard input, which is how MCP clients stop a stdio server. A tool call still running at that moment gets no response, but it is not cancelled: it finishes its Mention API requests, a change to an alert included, then the server exits. A client that needs the result keeps standard input open until it arrives, and checks with `get_alert` or `list_alerts` before retrying a call that changes an alert.
 
-### Development
+## Upgrading from 1.x
 
-```bash
-# Install dependencies
-npm install
+Version 2.0 renames or merges most tools, returns compact JSON instead of the raw API payloads, and replaces the `build-boolean-query` prompt with `weekly-brand-report`. See [Migrating from 1.5.0](CHANGELOG.md#migrating-from-150) in the changelog for the old and new tool names and the other changes a client can notice.
 
-# Run in development mode
-npm run dev
+## Contributing
 
-# Run tests
-npm test
-
-# Build for production
-npm run build
-
-# Run linting, build and tests
-npm run ci
-```
-
-## Testing
-
-```bash
-# Run all tests
-npm test
-
-# Run tests in watch mode
-npm run test -- --watch
-```
-
-## Releasing
-
-1. On an up-to-date `main`, move the `## [Unreleased]` entries of `CHANGELOG.md` under a heading for the new version and commit.
-2. Bump the version, commit it and create the `v<version>` tag:
-   ```bash
-   npm version patch -m "chore(release): %s"   # or minor, major
-   ```
-3. Push the commit and the tag:
-   ```bash
-   git push origin main --follow-tags
-   ```
-
-Pushing a `v*` tag runs the Publish workflow: it checks, builds and tests the package, publishes it to npm through trusted publishing (no npm token) and creates the GitHub release with generated notes.
+[CONTRIBUTING.md](CONTRIBUTING.md) gives the development commands and the release steps, and [ARCHITECTURE.md](ARCHITECTURE.md) explains how the server handles a tool call.
 
 ## License
 
