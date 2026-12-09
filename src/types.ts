@@ -143,7 +143,9 @@ export const CreateAlertArgsSchema = z.object({
       block_self: z
         .boolean()
         .default(false)
-        .describe("Whether to block mentions from own site. Defaults to false."),
+        .describe(
+          "true ignores mentions published on domain itself, as a blocked site would. Defaults to false."
+        ),
     })
     .optional()
     .describe(

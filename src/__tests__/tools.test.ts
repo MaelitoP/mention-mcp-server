@@ -780,6 +780,29 @@ describe("MCP server", () => {
         expect(result).toEqual(textResult(JSON.stringify(expected)));
       }
     );
+
+    it.each([false, null])("should leave out a block_self of %s", async (block_self) => {
+      mockApiClient.makeRequest.mockResolvedValue({
+        alert: {
+          id: "1",
+          name: "A",
+          query: { type: "basic", monitored_website: { domain: "www.example.com", block_self } },
+        },
+      });
+
+      const result = await callTool("get_alert", { alert_id: "1" });
+
+      expect(result).toEqual(
+        textResult(
+          JSON.stringify({
+            id: "1",
+            name: "A",
+            query_type: "basic",
+            monitored_website: { domain: "www.example.com" },
+          })
+        )
+      );
+    });
   });
 
   describe("create_alert", () => {

@@ -11,7 +11,12 @@ function queryFields(query: Alert["query"]) {
     included_keywords: query.included_keywords?.length ? query.included_keywords : undefined,
     required_keywords: query.required_keywords?.length ? query.required_keywords : undefined,
     excluded_keywords: query.excluded_keywords?.length ? query.excluded_keywords : undefined,
-    monitored_website: query.monitored_website ?? undefined,
+    monitored_website: query.monitored_website
+      ? {
+          domain: query.monitored_website.domain,
+          block_self: query.monitored_website.block_self || undefined,
+        }
+      : undefined,
   };
 }
 
