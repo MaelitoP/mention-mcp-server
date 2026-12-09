@@ -97,6 +97,10 @@ export const AlertsResponseSchema = z.object({
 
 export const AlertResponseSchema = z.object({ alert: AlertSchema });
 
+export const AlertIdResponseSchema = z.object({
+  alert: z.object({ id: z.union([z.string(), z.number()]) }),
+});
+
 const DEFAULT_ALERT_SOURCES = [
   "web",
   "news",

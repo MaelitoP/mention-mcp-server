@@ -1,8 +1,17 @@
-import type { McpServer } from "@modelcontextprotocol/server";
-import { apiPath, type MentionAPIClient, parseResponse } from "../api-client.js";
+import { type McpServer, ProtocolError } from "@modelcontextprotocol/server";
+import { apiPath, httpStatus, type MentionAPIClient, parseResponse } from "../api-client.js";
 import { logInfo } from "../logger.js";
-import { AlertResponseSchema, CreateAlertArgsSchema } from "../types.js";
+import {
+  type Alert,
+  AlertIdResponseSchema,
+  AlertResponseSchema,
+  CreateAlertArgsSchema,
+} from "../types.js";
 import { alertSettings } from "./alert_settings.js";
+
+function probablyCreatedMessage(reason: string, id?: string | number) {
+  return `${reason}\nThe alert was probably created anyway${id === undefined ? "" : `, with id ${id}`}. Do not call create_alert again for it: call list_alerts to find it.`;
+}
 
 export function registerCreateAlertTool(server: McpServer, apiClient: MentionAPIClient) {
   server.registerTool(
@@ -57,23 +66,40 @@ export function registerCreateAlertTool(server: McpServer, apiClient: MentionAPI
               monitored_website,
             };
 
-      const data = parseResponse(
-        AlertResponseSchema,
-        await apiClient.makeRequest(apiPath`/accounts/${accountId}/alerts`, {
+      let response: unknown;
+      try {
+        response = await apiClient.makeRequest(apiPath`/accounts/${accountId}/alerts`, {
           method: "POST",
           body: JSON.stringify({ ...requestData, query }),
-        }),
-        "alert"
-      );
+        });
+      } catch (error) {
+        const status = httpStatus(error);
+        // A 2xx status here means the API accepted the request but its body is not JSON.
+        if (error instanceof Error && status !== undefined && status < 300) {
+          return { content: [{ type: "text", text: probablyCreatedMessage(error.message) }] };
+        }
+        throw error;
+      }
+
+      let alert: Alert;
+      try {
+        alert = parseResponse(AlertResponseSchema, response, "alert").alert;
+      } catch (error) {
+        if (!(error instanceof ProtocolError)) {
+          throw error;
+        }
+        const id = AlertIdResponseSchema.safeParse(response).data?.alert.id;
+        return { content: [{ type: "text", text: probablyCreatedMessage(error.message, id) }] };
+      }
 
       logInfo("Alert created", {
         accountId,
         alertName: requestData.name,
-        alertId: data.alert.id,
+        alertId: alert.id,
       });
 
       return {
-        content: [{ type: "text", text: JSON.stringify(alertSettings(data.alert)) }],
+        content: [{ type: "text", text: JSON.stringify(alertSettings(alert)) }],
       };
     }
   );

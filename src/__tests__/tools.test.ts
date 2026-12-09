@@ -370,13 +370,6 @@ describe("MCP server", () => {
         error: "The Mention API returned an unexpected alert (alert.name)",
       },
       {
-        name: "the alert of create_alert",
-        tool: "create_alert",
-        args: { group_id: "group-1", name: "A", included_keywords: ["A"] },
-        response: { alert: { id: alert.id, name: "A" } },
-        error: "The Mention API returned an unexpected alert (alert.query)",
-      },
-      {
         name: "an empty response to update_alert",
         tool: "update_alert",
         args: { alert_id: alert.id, name: "B" },
@@ -943,6 +936,49 @@ describe("MCP server", () => {
       );
       expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
     });
+
+    const retryWarning = "Do not call create_alert again for it: call list_alerts to find it.";
+
+    it.each([
+      {
+        name: "an alert of unexpected shape",
+        body: JSON.stringify({
+          alert: { ...basicAlert, query: { ...basicAlert.query, monitored_website: {} } },
+        }),
+        text: `The Mention API returned an unexpected alert (alert.query.monitored_website.domain)\nThe alert was probably created anyway, with id 2000001. ${retryWarning}`,
+      },
+      {
+        name: "an alert with a numeric id",
+        body: JSON.stringify({ alert: { ...basicAlert, id: 2000001 } }),
+        text: `The Mention API returned an unexpected alert (alert.id)\nThe alert was probably created anyway, with id 2000001. ${retryWarning}`,
+      },
+      {
+        name: "an empty body",
+        body: "",
+        text: `The Mention API returned an unexpected alert\nThe alert was probably created anyway. ${retryWarning}`,
+      },
+      {
+        name: "a body that is not JSON",
+        body: "<html>Created</html>",
+        text: `The Mention API returned an unexpected response: the body is not JSON\nThe alert was probably created anyway. ${retryWarning}`,
+      },
+    ])(
+      "should warn against creating the alert again when the API accepts it and returns $name",
+      async ({ body, text }) => {
+        const realClient = await connectWithFetch(async (url) =>
+          String(url).endsWith("/accounts/me")
+            ? Response.json({ account: { id: "test-account" } })
+            : new Response(body)
+        );
+
+        const result = await realClient.callTool({
+          name: "create_alert",
+          arguments: { group_id: "group-1", name: "Example Corp", included_keywords: ["A"] },
+        });
+
+        expect(result).toEqual(textResult(text));
+      }
+    );
   });
 
   describe("update_alert", () => {
