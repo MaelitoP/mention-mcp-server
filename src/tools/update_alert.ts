@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { apiPath, type MentionAPIClient, parseResponse } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import { AlertResponseSchema, UpdateAlertArgsSchema } from "../types.js";
-import { alertSettings } from "./get_alert.js";
+import { alertSettings } from "./alert_settings.js";
 
 export function registerUpdateAlertTool(server: McpServer, apiClient: MentionAPIClient) {
   server.registerTool(
