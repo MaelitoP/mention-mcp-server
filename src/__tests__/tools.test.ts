@@ -1039,6 +1039,17 @@ describe("MCP server", () => {
         expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
       }
     );
+
+    it("should reject an empty query_string", async () => {
+      const result = await callTool("update_alert", { alert_id: "alert-123", query_string: "" });
+
+      expect(result).toEqual(
+        errorResult(
+          "Input validation error: Invalid arguments for tool update_alert: query_string: Too small: expected string to have >=1 characters"
+        )
+      );
+      expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
+    });
   });
 
   describe("search_mentions", () => {
