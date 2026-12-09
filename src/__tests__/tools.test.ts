@@ -2071,25 +2071,43 @@ describe("MCP server", () => {
 
   describe("alert_id path encoding", () => {
     it.each([
-      { tool: "get_alert", path: "/accounts/test-account/alerts/1%2F..%2Fx%3Fy%3D%23z" },
-      { tool: "update_alert", path: "/accounts/test-account/alerts/1%2F..%2Fx%3Fy%3D%23z" },
+      {
+        tool: "get_alert",
+        response: { alert: basicAlert },
+        path: "/accounts/test-account/alerts/1%2F..%2Fx%3Fy%3D%23z",
+        text: JSON.stringify(basicAlertSettings),
+      },
+      {
+        tool: "update_alert",
+        response: { alert: basicAlert },
+        path: "/accounts/test-account/alerts/1%2F..%2Fx%3Fy%3D%23z",
+        text: JSON.stringify(basicAlertSettings),
+      },
       {
         tool: "set_alert_paused",
         args: { paused: true },
+        response: null,
         path: "/accounts/test-account/alerts/1%2F..%2Fx%3Fy%3D%23z/pause",
+        text: "Alert 1/../x?y=#z paused.",
       },
       {
         tool: "search_mentions",
+        response: { mentions: [] },
         path: "/accounts/test-account/alerts/1%2F..%2Fx%3Fy%3D%23z/mentions?limit=20",
+        text: JSON.stringify({ mentions: [] }),
       },
-    ])("$tool should keep the alert_id in a single path segment", async ({ tool, args, path }) => {
-      mockApiClient.makeRequest.mockResolvedValue({});
+    ])(
+      "$tool should keep the alert_id in a single path segment",
+      async ({ tool, args, response, path, text }) => {
+        mockApiClient.makeRequest.mockResolvedValue(response);
 
-      await callTool(tool, { alert_id: "1/../x?y=#z", ...args });
+        const result = await callTool(tool, { alert_id: "1/../x?y=#z", ...args });
 
-      expect(mockApiClient.makeRequest).toHaveBeenCalledOnce();
-      expect(mockApiClient.makeRequest.mock.calls[0][0]).toBe(path);
-    });
+        expect(mockApiClient.makeRequest).toHaveBeenCalledOnce();
+        expect(mockApiClient.makeRequest.mock.calls[0][0]).toBe(path);
+        expect(result).toEqual(textResult(text));
+      }
+    );
 
     it.each(["", ".", ".."])("should reject alert_id %j", async (alert_id) => {
       const result = await callTool("set_alert_paused", { alert_id, paused: true });
