@@ -1,7 +1,6 @@
-import { ProtocolError, ProtocolErrorCode } from "@modelcontextprotocol/server";
 import { afterEach, beforeEach, describe, expect, it, type MockedFunction, vi } from "vitest";
 import { z } from "zod";
-import { MentionAPIClient, parseResponse } from "../api-client.js";
+import { MentionAPIClient, MentionApiError, parseResponse } from "../api-client.js";
 import type { Config } from "../config.js";
 import { logError } from "../logger.js";
 
@@ -69,7 +68,7 @@ describe("MentionAPIClient", () => {
       );
 
       await expect(client.makeRequest("/test")).rejects.toThrow(
-        new ProtocolError(ProtocolErrorCode.InvalidRequest, "Invalid API key", { status: 401 })
+        new MentionApiError("Invalid API key", { status: 401 })
       );
     });
 
@@ -90,41 +89,31 @@ describe("MentionAPIClient", () => {
         label: "a 403 with an error field",
         status: 403,
         body: { error: planReason },
-        error: new ProtocolError(ProtocolErrorCode.InvalidRequest, `Access denied: ${planReason}`, {
-          status: 403,
-        }),
+        error: new MentionApiError(`Access denied: ${planReason}`, { status: 403 }),
       },
       {
         label: "a 403 with a message field",
         status: 403,
         body: { code: 403, message: planReason },
-        error: new ProtocolError(ProtocolErrorCode.InvalidRequest, `Access denied: ${planReason}`, {
-          status: 403,
-        }),
+        error: new MentionApiError(`Access denied: ${planReason}`, { status: 403 }),
       },
       {
         label: "a 403 whose body is a JSON string",
         status: 403,
         body: planReason,
-        error: new ProtocolError(ProtocolErrorCode.InvalidRequest, `Access denied: ${planReason}`, {
-          status: 403,
-        }),
+        error: new MentionApiError(`Access denied: ${planReason}`, { status: 403 }),
       },
       {
         label: "a 403 whose body is an empty JSON string",
         status: 403,
         body: "",
-        error: new ProtocolError(ProtocolErrorCode.InvalidRequest, "Access denied", {
-          status: 403,
-        }),
+        error: new MentionApiError("Access denied", { status: 403 }),
       },
       {
         label: "a 403 without a reason",
         status: 403,
         body: {},
-        error: new ProtocolError(ProtocolErrorCode.InvalidRequest, "Access denied", {
-          status: 403,
-        }),
+        error: new MentionApiError("Access denied", { status: 403 }),
       },
       {
         label: "a 400 with a field error",
@@ -138,11 +127,9 @@ describe("MentionAPIClient", () => {
             },
           },
         },
-        error: new ProtocolError(
-          ProtocolErrorCode.InternalError,
-          "Mention API Error (HTTP 400): from: This value is not valid.",
-          { status: 400 }
-        ),
+        error: new MentionApiError("Mention API Error (HTTP 400): from: This value is not valid.", {
+          status: 400,
+        }),
       },
       {
         label: "a 400 with a form error",
@@ -153,8 +140,7 @@ describe("MentionAPIClient", () => {
             children: { alerts: { children: [[]] }, from: [], to: [] },
           },
         },
-        error: new ProtocolError(
-          ProtocolErrorCode.InternalError,
+        error: new MentionApiError(
           "Mention API Error (HTTP 400): This form should not contain extra fields.",
           { status: 400 }
         ),
@@ -177,8 +163,7 @@ describe("MentionAPIClient", () => {
           max_alerts_reached: false,
           boolean_errors: [],
         },
-        error: new ProtocolError(
-          ProtocolErrorCode.InternalError,
+        error: new MentionApiError(
           "Mention API Error (HTTP 400): query.type: Query type can not be changed\nquery.required_keywords: One keyword min.",
           { status: 400 }
         ),
@@ -203,8 +188,7 @@ describe("MentionAPIClient", () => {
           max_alerts_reached: false,
           boolean_errors: [syntaxError(1, 18), syntaxError(2, 5)],
         },
-        error: new ProtocolError(
-          ProtocolErrorCode.InternalError,
+        error: new MentionApiError(
           "Mention API Error (HTTP 400): Syntax error, unexpected EOF on line 1, column 18 (at line 1, column 18)\nSyntax error, unexpected EOF on line 2, column 5 (at line 2, column 5)\nname: This value should not be blank.",
           { status: 400 }
         ),
@@ -213,21 +197,13 @@ describe("MentionAPIClient", () => {
         label: "a 500 whose body is a JSON string",
         status: 500,
         body: planReason,
-        error: new ProtocolError(
-          ProtocolErrorCode.InternalError,
-          `Mention API Error (HTTP 500): ${planReason}`,
-          { status: 500 }
-        ),
+        error: new MentionApiError(`Mention API Error (HTTP 500): ${planReason}`, { status: 500 }),
       },
       {
         label: "a 500 without a known reason",
         status: 500,
         body: { foo: 1 },
-        error: new ProtocolError(
-          ProtocolErrorCode.InternalError,
-          'HTTP 500: Internal Server Error - {"foo":1}',
-          { status: 500 }
-        ),
+        error: new MentionApiError('HTTP 500: Internal Server Error - {"foo":1}', { status: 500 }),
       },
     ])("should describe $label", async ({ status, body, error }) => {
       mockFetch.mockResolvedValue(
@@ -246,11 +222,7 @@ describe("MentionAPIClient", () => {
       );
 
       await expect(client.makeRequest("/test")).rejects.toThrow(
-        new ProtocolError(
-          ProtocolErrorCode.InternalError,
-          "Rate limit exceeded - please try again later",
-          { status: 429 }
-        )
+        new MentionApiError("Rate limit exceeded - please try again later", { status: 429 })
       );
     });
 
@@ -258,31 +230,33 @@ describe("MentionAPIClient", () => {
       {
         status: 401,
         statusText: "Unauthorized",
-        error: new ProtocolError(ProtocolErrorCode.InvalidRequest, "Invalid API key", {
+        error: new MentionApiError("Invalid API key", {
           status: 401,
+          cause: expect.any(SyntaxError),
         }),
       },
       {
         status: 403,
         statusText: "Forbidden",
-        error: new ProtocolError(ProtocolErrorCode.InvalidRequest, "Access denied", {
+        error: new MentionApiError("Access denied", {
           status: 403,
+          cause: expect.any(SyntaxError),
         }),
       },
       {
         status: 429,
         statusText: "Too Many Requests",
-        error: new ProtocolError(
-          ProtocolErrorCode.InternalError,
-          "Rate limit exceeded - please try again later",
-          { status: 429 }
-        ),
+        error: new MentionApiError("Rate limit exceeded - please try again later", {
+          status: 429,
+          cause: expect.any(SyntaxError),
+        }),
       },
       {
         status: 502,
         statusText: "Bad Gateway",
-        error: new ProtocolError(ProtocolErrorCode.InternalError, "HTTP 502: Bad Gateway", {
+        error: new MentionApiError("HTTP 502: Bad Gateway", {
           status: 502,
+          cause: expect.any(SyntaxError),
         }),
       },
     ])(
@@ -315,9 +289,7 @@ describe("MentionAPIClient", () => {
       );
 
       await expect(client.makeRequest("/test")).rejects.toThrow(
-        new ProtocolError(ProtocolErrorCode.InternalError, "HTTP 500: Internal Server Error", {
-          status: 500,
-        })
+        new MentionApiError("HTTP 500: Internal Server Error", { status: 500, cause: timeout })
       );
       expect(logError).toHaveBeenCalledExactlyOnceWith(
         "Mention API request timed out while reading the error response",
@@ -334,10 +306,9 @@ describe("MentionAPIClient", () => {
       );
 
       await expect(client.makeRequest("/test")).rejects.toThrow(
-        new ProtocolError(
-          ProtocolErrorCode.InternalError,
+        new MentionApiError(
           "The Mention API returned an unexpected response: the body is not JSON",
-          { status: 200 }
+          { status: 200, cause: expect.any(SyntaxError) }
         )
       );
       expect(logError).toHaveBeenCalledWith(
@@ -348,10 +319,11 @@ describe("MentionAPIClient", () => {
     });
 
     it("should handle network errors", async () => {
-      mockFetch.mockRejectedValue(new Error("Network error"));
+      const networkError = new Error("Network error");
+      mockFetch.mockRejectedValue(networkError);
 
       await expect(client.makeRequest("/test")).rejects.toThrow(
-        new ProtocolError(ProtocolErrorCode.InternalError, "Network request failed: Network error")
+        new MentionApiError("Network request failed: Network error", { cause: networkError })
       );
     });
 
@@ -368,7 +340,9 @@ describe("MentionAPIClient", () => {
       });
 
       await expect(slowClient.makeRequest("/test")).rejects.toThrow(
-        new ProtocolError(ProtocolErrorCode.InternalError, "Request timeout")
+        new MentionApiError("Request timeout", {
+          cause: expect.objectContaining({ name: "TimeoutError" }),
+        })
       );
     });
   });
@@ -380,10 +354,9 @@ describe("MentionAPIClient", () => {
       expect(() =>
         parseResponse(ItemsSchema, { items: [{ id: "a" }, { id: 1 }, {}] }, "item list")
       ).toThrow(
-        new ProtocolError(
-          ProtocolErrorCode.InternalError,
-          "The Mention API returned an unexpected item list (items.1.id)"
-        )
+        new MentionApiError("The Mention API returned an unexpected item list (items.1.id)", {
+          cause: expect.any(z.ZodError),
+        })
       );
       expect(logError).toHaveBeenCalledWith(
         "Unexpected Mention API response",
@@ -397,10 +370,7 @@ describe("MentionAPIClient", () => {
 
     it("should name no field when the whole response is unexpected", () => {
       expect(() => parseResponse(ItemsSchema, null, "item list")).toThrow(
-        new ProtocolError(
-          ProtocolErrorCode.InternalError,
-          "The Mention API returned an unexpected item list"
-        )
+        new MentionApiError("The Mention API returned an unexpected item list")
       );
     });
   });
@@ -441,10 +411,7 @@ describe("MentionAPIClient", () => {
       mockFetch.mockResolvedValue(Response.json({ account: { id: 1 } }));
 
       await expect(client.getAccountId()).rejects.toThrow(
-        new ProtocolError(
-          ProtocolErrorCode.InternalError,
-          "The Mention API returned an unexpected account (account.id)"
-        )
+        new MentionApiError("The Mention API returned an unexpected account (account.id)")
       );
       expect(logError).toHaveBeenCalledExactlyOnceWith(
         "Unexpected Mention API response",

@@ -1,5 +1,5 @@
-import { type McpServer, ProtocolError } from "@modelcontextprotocol/server";
-import { apiPath, httpStatus, type MentionAPIClient, parseResponse } from "../api-client.js";
+import type { McpServer } from "@modelcontextprotocol/server";
+import { apiPath, type MentionAPIClient, MentionApiError, parseResponse } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import {
   type Alert,
@@ -55,9 +55,8 @@ export function registerCreateAlertTool(server: McpServer, apiClient: MentionAPI
           body: JSON.stringify({ ...requestData, query }),
         });
       } catch (error) {
-        const status = httpStatus(error);
         // A 2xx status here means the API accepted the request but its body is not JSON.
-        if (error instanceof Error && status !== undefined && status < 300) {
+        if (error instanceof MentionApiError && error.status !== undefined && error.status < 300) {
           return { content: [{ type: "text", text: probablyCreatedMessage(error.message) }] };
         }
         throw error;
@@ -67,7 +66,7 @@ export function registerCreateAlertTool(server: McpServer, apiClient: MentionAPI
       try {
         alert = parseResponse(AlertResponseSchema, response, "alert").alert;
       } catch (error) {
-        if (!(error instanceof ProtocolError)) {
+        if (!(error instanceof MentionApiError)) {
           throw error;
         }
         const id = AlertIdResponseSchema.safeParse(response).data?.alert.id;

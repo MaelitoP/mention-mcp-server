@@ -1,4 +1,3 @@
-import { ProtocolError, ProtocolErrorCode } from "@modelcontextprotocol/server";
 import type { ZodType } from "zod";
 import type { Config } from "./config.js";
 import { logDebug, logError } from "./logger.js";
@@ -7,10 +6,7 @@ import { AccountResponseSchema } from "./types.js";
 export function apiPath(strings: TemplateStringsArray, ...segments: string[]): string {
   for (const segment of segments) {
     if (segment === "" || segment === "." || segment === "..") {
-      throw new ProtocolError(
-        ProtocolErrorCode.InvalidParams,
-        `Invalid path segment: "${segment}"`
-      );
+      throw new Error(`Invalid path segment: "${segment}"`);
     }
   }
   return String.raw({ raw: strings }, ...segments.map(encodeURIComponent));
@@ -24,12 +20,14 @@ function isTimeout(error: unknown): boolean {
   return error instanceof Error && error.name === "TimeoutError";
 }
 
-export function httpStatus(error: unknown): number | undefined {
-  return error instanceof ProtocolError &&
-    isRecord(error.data) &&
-    typeof error.data.status === "number"
-    ? error.data.status
-    : undefined;
+export class MentionApiError extends Error {
+  readonly status: number | undefined;
+
+  constructor(message: string, options: ErrorOptions & { status?: number } = {}) {
+    super(message, options);
+    this.name = "MentionApiError";
+    this.status = options.status;
+  }
 }
 
 export function parseResponse<T>(schema: ZodType<T>, data: unknown, what: string): T {
@@ -39,9 +37,9 @@ export function parseResponse<T>(schema: ZodType<T>, data: unknown, what: string
   }
   logError("Unexpected Mention API response", result.error.issues, { what });
   const path = result.error.issues[0]?.path.map(String).join(".");
-  throw new ProtocolError(
-    ProtocolErrorCode.InternalError,
-    `The Mention API returned an unexpected ${what}${path ? ` (${path})` : ""}`
+  throw new MentionApiError(
+    `The Mention API returned an unexpected ${what}${path ? ` (${path})` : ""}`,
+    { cause: result.error }
   );
 }
 
@@ -147,6 +145,7 @@ export class MentionAPIClient {
       if (!response.ok) {
         let rawErrorData: unknown;
         let isJson = false;
+        let readFailure: unknown;
 
         try {
           rawErrorData = await response.json();
@@ -159,6 +158,7 @@ export class MentionAPIClient {
             responseBody: rawErrorData,
           });
         } catch (readError) {
+          readFailure = readError;
           if (isTimeout(readError)) {
             logError("Mention API request timed out while reading the error response", readError, {
               requestId,
@@ -178,35 +178,32 @@ export class MentionAPIClient {
         }
 
         if (response.status === 401) {
-          throw new ProtocolError(ProtocolErrorCode.InvalidRequest, "Invalid API key", {
+          throw new MentionApiError("Invalid API key", {
             status: response.status,
+            cause: readFailure,
           });
         }
         const reason = errorReason(rawErrorData);
         if (response.status === 403) {
-          throw new ProtocolError(
-            ProtocolErrorCode.InvalidRequest,
-            reason ? `Access denied: ${reason}` : "Access denied",
-            { status: response.status }
-          );
+          throw new MentionApiError(reason ? `Access denied: ${reason}` : "Access denied", {
+            status: response.status,
+            cause: readFailure,
+          });
         }
         if (response.status === 429) {
-          throw new ProtocolError(
-            ProtocolErrorCode.InternalError,
-            "Rate limit exceeded - please try again later",
-            { status: response.status }
-          );
+          throw new MentionApiError("Rate limit exceeded - please try again later", {
+            status: response.status,
+            cause: readFailure,
+          });
         }
         if (!isJson) {
-          throw new ProtocolError(
-            ProtocolErrorCode.InternalError,
-            `HTTP ${response.status}: ${response.statusText}`,
-            { status: response.status }
-          );
+          throw new MentionApiError(`HTTP ${response.status}: ${response.statusText}`, {
+            status: response.status,
+            cause: readFailure,
+          });
         }
 
-        throw new ProtocolError(
-          ProtocolErrorCode.InternalError,
+        throw new MentionApiError(
           reason
             ? `Mention API Error (HTTP ${response.status}): ${reason}`
             : `HTTP ${response.status}: ${response.statusText} - ${JSON.stringify(rawErrorData)}`,
@@ -221,26 +218,24 @@ export class MentionAPIClient {
       } catch (parseError) {
         const errorMsg = "The Mention API returned an unexpected response: the body is not JSON";
         logError(errorMsg, parseError, { requestId, endpoint, status: response.status });
-        throw new ProtocolError(ProtocolErrorCode.InternalError, errorMsg, {
-          status: response.status,
-        });
+        throw new MentionApiError(errorMsg, { status: response.status, cause: parseError });
       }
       logDebug("API request successful", { requestId, endpoint });
       return responseData;
     } catch (error) {
-      if (error instanceof ProtocolError) {
+      if (error instanceof MentionApiError) {
         throw error;
       }
 
       if (isTimeout(error)) {
         const errorMsg = "Request timeout";
         logError(errorMsg, error, { requestId, endpoint, timeout: this.config.requestTimeout });
-        throw new ProtocolError(ProtocolErrorCode.InternalError, errorMsg);
+        throw new MentionApiError(errorMsg, { cause: error });
       }
 
       const errorMsg = `Network request failed: ${error instanceof Error ? error.message : String(error)}`;
       logError(errorMsg, error, { requestId, endpoint });
-      throw new ProtocolError(ProtocolErrorCode.InternalError, errorMsg);
+      throw new MentionApiError(errorMsg, { cause: error });
     }
   }
 
