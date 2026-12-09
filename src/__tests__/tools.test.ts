@@ -785,6 +785,55 @@ describe("MCP server", () => {
         },
       },
       { name: "an advanced alert", alert: advancedAlert, expected: advancedAlertSettings },
+      {
+        name: "an alert that monitors social pages",
+        alert: {
+          ...basicAlert,
+          monitored_facebook_pages: [
+            {
+              type: "url",
+              url: "https://www.facebook.com/examplecorp",
+              facebook_id: "100000000000001",
+              name: "Example Corp",
+              block_self: false,
+              block_comments: true,
+              valid: true,
+            },
+          ],
+          monitored_twitter_accounts: [
+            {
+              type: "url",
+              url: "https://twitter.com/examplecorp",
+              name: "",
+              block_self: false,
+              block_comments: false,
+              block_retweets: false,
+              valid: true,
+            },
+          ],
+          monitored_instagram_accounts: [
+            {
+              type: "url",
+              url: "https://instagram.com/examplecorp",
+              name: "examplecorp",
+              block_self: false,
+              valid: true,
+            },
+          ],
+          monitored_linkedin_pages: [
+            { url: "https://www.linkedin.com/company/examplecorp", name: null },
+          ],
+        },
+        expected: {
+          ...basicAlertSettings,
+          monitored_pages: [
+            "facebook: Example Corp",
+            "twitter: https://twitter.com/examplecorp",
+            "instagram: examplecorp",
+            "linkedin: https://www.linkedin.com/company/examplecorp",
+          ],
+        },
+      },
     ])(
       "should return the query and settings of $name without shares or permissions",
       async ({ alert, expected }) => {
@@ -817,6 +866,39 @@ describe("MCP server", () => {
             name: "A",
             query_type: "basic",
             monitored_website: { domain: "www.example.com" },
+          })
+        )
+      );
+    });
+
+    it("should keep a monitored page of an unexpected shape as a page without name or URL", async () => {
+      mockApiClient.makeRequest.mockResolvedValue({
+        alert: {
+          id: "1",
+          name: "A",
+          query: { type: "basic" },
+          monitored_facebook_pages: [
+            { url: "https://www.facebook.com/examplecorp", name: "Example Corp" },
+            { name: 5 },
+          ],
+          monitored_twitter_accounts: "not a list",
+          monitored_linkedin_pages: [{ id: 5, title: "Example Corp" }],
+        },
+      });
+
+      const result = await callTool("get_alert", { alert_id: "1" });
+
+      expect(result).toEqual(
+        textResult(
+          JSON.stringify({
+            id: "1",
+            name: "A",
+            query_type: "basic",
+            monitored_pages: [
+              "facebook: Example Corp",
+              "facebook: page without name or URL",
+              "linkedin: page without name or URL",
+            ],
           })
         )
       );

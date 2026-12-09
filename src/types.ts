@@ -62,6 +62,12 @@ export const GetAlertArgsSchema = z.object({
   alert_id: z.string().describe("The alert ID to retrieve"),
 });
 
+// Read only for display: a page or list of an unexpected shape must not fail the response.
+const MonitoredPagesSchema = z
+  .array(z.object({ name: z.string().nullish(), url: z.string().nullish() }).catch({}))
+  .nullish()
+  .catch(undefined);
+
 const AlertSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -86,6 +92,10 @@ const AlertSchema = z.object({
   sources: z.array(z.string()).nullish(),
   blocked_sites: z.array(z.string()).nullish(),
   quota_used: z.number().nullish(),
+  monitored_facebook_pages: MonitoredPagesSchema,
+  monitored_twitter_accounts: MonitoredPagesSchema,
+  monitored_instagram_accounts: MonitoredPagesSchema,
+  monitored_linkedin_pages: MonitoredPagesSchema,
 });
 
 export const AlertsResponseSchema = z.object({

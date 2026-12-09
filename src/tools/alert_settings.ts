@@ -21,7 +21,15 @@ interface AlertSettings extends QueryFields {
   countries?: string[];
   sources?: string[];
   blocked_sites?: string[];
+  monitored_pages?: string[];
 }
+
+const MONITORED_PAGE_FIELDS = [
+  ["facebook", "monitored_facebook_pages"],
+  ["twitter", "monitored_twitter_accounts"],
+  ["instagram", "monitored_instagram_accounts"],
+  ["linkedin", "monitored_linkedin_pages"],
+] as const;
 
 function queryFields(query: Alert["query"]): QueryFields {
   if (query.query_string) {
@@ -40,6 +48,15 @@ function queryFields(query: Alert["query"]): QueryFields {
   };
 }
 
+function monitoredPages(alert: Alert): string[] | undefined {
+  const pages = MONITORED_PAGE_FIELDS.flatMap(([network, field]) =>
+    (alert[field] ?? []).map(
+      (page) => `${network}: ${page.name || page.url || "page without name or URL"}`
+    )
+  );
+  return pages.length ? pages : undefined;
+}
+
 export function alertSettings(alert: Alert): AlertSettings {
   return {
     id: alert.id,
@@ -55,5 +72,6 @@ export function alertSettings(alert: Alert): AlertSettings {
     countries: alert.countries?.length ? alert.countries : undefined,
     sources: alert.sources?.length ? alert.sources : undefined,
     blocked_sites: alert.blocked_sites?.length ? alert.blocked_sites : undefined,
+    monitored_pages: monitoredPages(alert),
   };
 }
