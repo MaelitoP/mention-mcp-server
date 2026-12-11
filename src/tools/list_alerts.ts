@@ -134,7 +134,7 @@ export function registerListAlertsTool(server: McpServer, apiClient: MentionAPIC
 
       const result = {
         alerts: alerts.map(compactAlert),
-        cursor: data._links?.more?.params.cursor,
+        cursor: data._links?.more?.params.cursor || undefined,
       };
       return {
         content: [

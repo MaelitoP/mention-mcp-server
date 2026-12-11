@@ -937,15 +937,29 @@ describe("MCP server", () => {
       );
     });
 
-    it.each([null, {}])("should return no cursor when _links is %j", async (links) => {
-      mockApiClient.makeRequest.mockResolvedValue({ alerts: [], _links: links });
+    it.each([null, {}, { more: { params: { cursor: "" } } }])(
+      "should return no cursor when _links is %j",
+      async (links) => {
+        mockApiClient.makeRequest.mockResolvedValue({ alerts: [], _links: links });
 
-      const result = await callTool("list_alerts", {});
+        const result = await callTool("list_alerts", {});
 
-      expect(mockApiClient.makeRequest).toHaveBeenCalledWith("/accounts/test-account/alerts", {
-        signal: anySignal,
-      });
-      expect(result).toEqual(textResult(JSON.stringify({ alerts: [] })));
+        expect(mockApiClient.makeRequest).toHaveBeenCalledWith("/accounts/test-account/alerts", {
+          signal: anySignal,
+        });
+        expect(result).toEqual(textResult(JSON.stringify({ alerts: [] })));
+      }
+    );
+
+    it("should reject an empty cursor", async () => {
+      const result = await callTool("list_alerts", { cursor: "" });
+
+      expect(result).toEqual(
+        errorResult(
+          "Input validation error: Invalid arguments for tool list_alerts: cursor: Too small: expected string to have >=1 characters"
+        )
+      );
+      expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -2710,11 +2724,6 @@ describe("MCP server", () => {
     it.each([
       { tool: "list_alerts", param: "cursor", args: { cursor: halfEmoji } },
       { tool: "search_mentions", param: "source", args: { ...mentionsArgs, source: halfEmoji } },
-      {
-        tool: "search_mentions",
-        param: "countries.0",
-        args: { ...mentionsArgs, countries: [halfEmoji] },
-      },
       { tool: "search_mentions", param: "q", args: { ...mentionsArgs, q: otherHalf } },
       { tool: "search_mentions", param: "tag", args: { ...mentionsArgs, tag: halfEmoji } },
       {
@@ -2723,11 +2732,6 @@ describe("MCP server", () => {
         args: { ...statsArgs, languages: [halfEmoji] },
       },
       { tool: "get_alert_stats", param: "sources.0", args: { ...statsArgs, sources: [halfEmoji] } },
-      {
-        tool: "get_alert_stats",
-        param: "countries.0",
-        args: { ...statsArgs, countries: [halfEmoji] },
-      },
       { tool: "get_alert_stats", param: "tags.0", args: { ...statsArgs, tags: [halfEmoji] } },
     ])("$tool should reject a lone surrogate in $param", async ({ tool, param, args }) => {
       const result = await callTool(tool, args);
@@ -2735,6 +2739,28 @@ describe("MCP server", () => {
       expect(result).toEqual(
         errorResult(
           `Input validation error: Invalid arguments for tool ${tool}: ${param}: Expected text without a lone surrogate (half of a UTF-16 pair, such as an emoji cut in two)`
+        )
+      );
+      expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
+    });
+
+    it.each(
+      [
+        { tool: "search_mentions", args: mentionsArgs },
+        { tool: "get_alert_stats", args: statsArgs },
+      ].flatMap(({ tool, args }) =>
+        ["12", "f!", "F", "USA", "fr", "\ud83d"].map((country) => ({
+          tool,
+          args: { ...args, countries: ["US", country] },
+          name: JSON.stringify(country),
+        }))
+      )
+    )("$tool should reject the country $name", async ({ tool, args }) => {
+      const result = await callTool(tool, args);
+
+      expect(result).toEqual(
+        errorResult(
+          `Input validation error: Invalid arguments for tool ${tool}: countries.1: Expected an ISO 3166-1 alpha-2 country code: two capital letters, such as US or FR`
         )
       );
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
