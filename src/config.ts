@@ -1,3 +1,5 @@
+import { isIPv4 } from "node:net";
+
 export interface Config {
   apiKey: string;
   apiBaseUrl: string;
@@ -25,6 +27,14 @@ function parseReadOnly(value: string): boolean {
   return value === "true";
 }
 
+function isLoopbackHost(hostname: string): boolean {
+  return (
+    hostname === "localhost" ||
+    hostname === "[::1]" ||
+    (isIPv4(hostname) && hostname.startsWith("127."))
+  );
+}
+
 function parseApiBaseUrl(value: string): string {
   const url = /^[\x21-\x7E]+$/.test(value) && URL.canParse(value) ? new URL(value) : null;
   if (
@@ -36,6 +46,15 @@ function parseApiBaseUrl(value: string): string {
     throw new Error(
       "MENTION_API_BASE_URL must be an http or https URL of visible ASCII characters, with no spaces, user name or password"
     );
+  }
+  if (url.protocol === "http:" && !isLoopbackHost(url.hostname)) {
+    throw new Error(
+      "MENTION_API_BASE_URL must use https unless its host is localhost, [::1] or an address in 127.0.0.0/8"
+    );
+  }
+  // url.search and url.hash are empty for a bare ? or #, which still swallows the appended endpoint.
+  if (/[?#]/.test(value)) {
+    throw new Error("MENTION_API_BASE_URL must not have a query or fragment (? or #)");
   }
   return value;
 }
