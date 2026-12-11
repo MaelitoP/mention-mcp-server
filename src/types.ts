@@ -70,7 +70,15 @@ export const GetAlertArgsSchema = z.object({
 
 // Read only for display: a page or list of an unexpected shape must not fail the response.
 const MonitoredPagesSchema = z
-  .array(z.object({ name: z.string().nullish(), url: z.string().nullish() }).catch({}))
+  .array(
+    z
+      .object({
+        name: z.string().nullish(),
+        url: z.string().nullish(),
+        valid: z.boolean().nullish().catch(undefined),
+      })
+      .catch({})
+  )
   .nullish()
   .catch(undefined);
 
