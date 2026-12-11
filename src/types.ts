@@ -74,7 +74,7 @@ const MonitoredPagesSchema = z
   .nullish()
   .catch(undefined);
 
-const AlertSchema = z.object({
+export const AlertSchema = z.object({
   id: z.string(),
   name: z.string(),
   description: z.string().nullish(),
@@ -105,7 +105,8 @@ const AlertSchema = z.object({
 });
 
 export const AlertsResponseSchema = z.object({
-  alerts: z.array(AlertSchema),
+  // An alert of an unexpected shape must not fail the page: list_alerts checks each one.
+  alerts: z.array(z.unknown()),
   _links: z
     .object({ more: z.object({ params: z.object({ cursor: z.string() }) }).nullish() })
     .nullish(),
@@ -113,9 +114,9 @@ export const AlertsResponseSchema = z.object({
 
 export const AlertResponseSchema = z.object({ alert: AlertSchema });
 
-export const AlertIdResponseSchema = z.object({
-  alert: z.object({ id: z.union([z.string(), z.number()]) }),
-});
+export const AlertIdSchema = z.object({ id: z.union([z.string(), z.number()]) });
+
+export const AlertIdResponseSchema = z.object({ alert: AlertIdSchema });
 
 const DEFAULT_ALERT_SOURCES = [
   "web",

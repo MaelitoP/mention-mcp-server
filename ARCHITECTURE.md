@@ -47,8 +47,8 @@ When standard input ends, `serveStdio` closes the connection and aborts the requ
    - another status with a JSON body: `Mention API Error (HTTP <status>): <reason>`, the reason taken from the body's Boolean query errors, form errors, `message` or `error`, or `HTTP <status>: <status text> - <body>` when the body gives no reason
    - another status with a body that is not JSON: `HTTP <status>: <status text>`, followed by ` (timed out reading the error details)` when reading the body times out
    - a successful status with a body that is not JSON, a timeout (`Request timeout`), a cancelled call (`Request cancelled`, logged at `debug`; the SDK does not send it to the client) or a network failure (`Network request failed: <cause>`)
-6. The handler checks the body with `parseResponse(schema, data, what)`. A body that does not match the response schema is logged with every issue and thrown as a `MentionApiError`: `The Mention API returned an unexpected <what> (<path of the first issue>)`. Response schemas declare only the fields the tool reads. `get_alert_stats` passes the statistics through, and `set_alert_paused` ignores the body.
-7. The other handlers map the body to a compact object that leaves out empty fields, logs one info line and returns `{ content: [{ type: "text", text: JSON.stringify(result) }] }`. `search_mentions` can put a text block of notes before the JSON.
+6. The handler checks the body with `parseResponse(schema, data, what)`. A body that does not match the response schema is logged with every issue and thrown as a `MentionApiError`: `The Mention API returned an unexpected <what> (<path of the first issue>)`. Response schemas declare only the fields the tool reads. `get_alert_stats` passes the statistics through, and `set_alert_paused` ignores the body. `list_alerts` checks the page this way, then each alert on its own: an alert that does not match is logged at `warn` and left out.
+7. The other handlers map the body to a compact object that leaves out empty fields, logs one info line and returns `{ content: [{ type: "text", text: JSON.stringify(result) }] }`. `search_mentions` can put a text block of notes before the JSON, and `list_alerts` one that names the alerts it left out.
 8. `McpServer` sends the result. An error thrown by the handler becomes a result with `isError: true` and the error message as its text. Two handlers catch a `MentionApiError` to add advice: `list_alerts` when a call with `cursor` fails with HTTP 500, and `create_alert` when the API accepted the alert but its response cannot be read, which returns a result without `isError` that says not to call `create_alert` again.
 
 A `prompts/get` call for `weekly-brand-report` validates its arguments against `WeeklyBrandReportPromptArgsSchema` and returns one user message. An unknown prompt or invalid arguments get a JSON-RPC error `-32602`, not an `isError` result.
@@ -59,7 +59,7 @@ A `prompts/get` call for `weekly-brand-report` validates its arguments against `
 
 ## Logging
 
-`src/logger.ts` writes one JSON object per line to standard error, with `time`, `level`, `msg`, `context` and, for an error, `error`. Standard output carries only MCP messages. Each write reads the level from `MCP_LOG_LEVEL`: `debug`, `info`, `warn` or `error`, any other value counting as `info`. Each API request is logged at `debug`, each successful tool call at `info`, and each failed request or unexpected response at `error`.
+`src/logger.ts` writes one JSON object per line to standard error, with `time`, `level`, `msg`, `context` and, for an error, `error`. Standard output carries only MCP messages. Each write reads the level from `MCP_LOG_LEVEL`: `debug`, `info`, `warn` or `error`, any other value counting as `info`. Each API request is logged at `debug`, each successful tool call at `info`, each alert that `list_alerts` leaves out at `warn`, and each failed request or unexpected response at `error`.
 
 ## Adding a tool
 
