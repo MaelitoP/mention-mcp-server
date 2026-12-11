@@ -1,4 +1,4 @@
-import type { ZodType } from "zod";
+import type { ZodError, ZodType } from "zod";
 import type { Config } from "./config.js";
 import { logDebug, logError } from "./logger.js";
 import { type AccountId, AccountResponseSchema, isEncodablePathSegment } from "./types.js";
@@ -40,11 +40,15 @@ export function parseResponse<T>(
     return result.data;
   }
   logError("Unexpected Mention API response", result.error.issues, { what, endpoint });
-  const path = result.error.issues[0]?.path.map(String).join(".");
   throw new MentionApiError(
-    `The Mention API returned an unexpected ${what}${path ? ` (${path})` : ""}`,
+    withFirstIssuePath(`The Mention API returned an unexpected ${what}`, result.error),
     { cause: result.error }
   );
+}
+
+export function withFirstIssuePath(text: string, error: ZodError): string {
+  const path = error.issues[0]?.path.map(String).join(".");
+  return path ? `${text} (${path})` : text;
 }
 
 function asText(value: unknown): string {

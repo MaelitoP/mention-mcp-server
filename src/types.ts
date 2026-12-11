@@ -100,12 +100,15 @@ export const ListAlertsArgsSchema = z.object({
   ),
 });
 
+const ALERT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function isAlertId(value: string): boolean {
+  return ALERT_ID.test(value);
+}
+
 const AlertIdParamSchema = z
   .string()
-  .regex(
-    /^[A-Za-z0-9_-]{1,64}$/,
-    "Expected an alert id from list_alerts: 1 to 64 letters, digits, _ or -"
-  );
+  .regex(ALERT_ID, "Expected an alert id from list_alerts: 1 to 64 letters, digits, _ or -");
 
 export const GetAlertArgsSchema = z.object({
   alert_id: AlertIdParamSchema.describe("The alert ID to retrieve"),
@@ -152,6 +155,26 @@ export const AlertSchema = z.object({
   monitored_twitter_accounts: MonitoredPagesSchema,
   monitored_instagram_accounts: MonitoredPagesSchema,
   monitored_linkedin_pages: MonitoredPagesSchema,
+});
+
+export const ListedAlertSchema = AlertSchema.pick({
+  id: true,
+  name: true,
+  group_id: true,
+  paused: true,
+  query: true,
+  languages: true,
+  sources: true,
+  quota_used: true,
+}).extend({
+  // The format the other alert tools accept, so list_alerts never lists an alert they reject.
+  id: z.string().regex(ALERT_ID),
+  query: AlertSchema.shape.query.pick({
+    included_keywords: true,
+    required_keywords: true,
+    excluded_keywords: true,
+    query_string: true,
+  }),
 });
 
 export const AlertsResponseSchema = z.object({
@@ -647,6 +670,7 @@ export const MentionsPerIntervalSchema = z.looseObject({ data: z.record(z.string
 export const PerIntervalSeriesSchema = z.looseObject({ data: z.record(z.string(), z.unknown()) });
 
 export type Alert = z.infer<typeof AlertSchema>;
+export type ListedAlert = z.infer<typeof ListedAlertSchema>;
 export type SearchMentionsArgs = z.infer<typeof SearchMentionsArgsSchema>;
 export type MentionsResponse = z.infer<typeof MentionsResponseSchema>;
 export type GetAlertStatsArgs = z.infer<typeof GetAlertStatsArgsSchema>;
