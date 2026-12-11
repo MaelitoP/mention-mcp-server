@@ -1221,7 +1221,7 @@ describe("MCP server", () => {
           query: { type: "basic" },
           monitored_facebook_pages: [
             { url: "https://www.facebook.com/examplecorp", name: "Example Corp" },
-            { name: 5 },
+            42,
           ],
           monitored_twitter_accounts: "not a list",
           monitored_linkedin_pages: [{ id: 5, title: "Example Corp" }],
@@ -1265,6 +1265,17 @@ describe("MCP server", () => {
       {
         name: "a page whose valid is not a boolean",
         page: { name: "Example Corp", valid: "false" },
+        entry: "facebook: Example Corp",
+      },
+      {
+        name: "a page marked as not valid whose name is not a string",
+        page: { name: 123, url: "https://www.facebook.com/examplecorp", valid: false },
+        entry:
+          "facebook: https://www.facebook.com/examplecorp (Mention marks this page as not valid)",
+      },
+      {
+        name: "a page whose URL is not a string",
+        page: { name: "Example Corp", url: 123 },
         entry: "facebook: Example Corp",
       },
     ])("should list $name in monitored_pages", async ({ page, entry }) => {
