@@ -25,15 +25,35 @@ function parseReadOnly(value: string): boolean {
   return value === "true";
 }
 
+function parseApiBaseUrl(value: string): string {
+  const url = /^[\x21-\x7E]+$/.test(value) && URL.canParse(value) ? new URL(value) : null;
+  if (
+    !url ||
+    (url.protocol !== "https:" && url.protocol !== "http:") ||
+    url.username !== "" ||
+    url.password !== ""
+  ) {
+    throw new Error(
+      "MENTION_API_BASE_URL must be an http or https URL of visible ASCII characters, with no spaces, user name or password"
+    );
+  }
+  return value;
+}
+
 export function loadConfig(): Config {
   const apiKey = process.env.MENTION_API_KEY;
   if (!apiKey) {
     throw new Error("MENTION_API_KEY environment variable is required");
   }
+  if (!/^[\x20-\x7E]+$/.test(apiKey)) {
+    throw new Error(
+      "MENTION_API_KEY must contain only printable ASCII characters, without line breaks or other control characters"
+    );
+  }
 
   return {
     apiKey,
-    apiBaseUrl: process.env.MENTION_API_BASE_URL || "https://web.mention.com/api",
+    apiBaseUrl: parseApiBaseUrl(process.env.MENTION_API_BASE_URL || "https://web.mention.com/api"),
     requestTimeout: parseRequestTimeout(process.env.MCP_REQUEST_TIMEOUT || "30000"),
     readOnly: parseReadOnly(process.env.MENTION_READ_ONLY || "false"),
   };

@@ -41,6 +41,60 @@ describe("Config", () => {
   });
 
   it.each([
+    { name: "a line feed", apiKey: "test-api\nkey" },
+    { name: "a carriage return", apiKey: "test-api\rkey" },
+    { name: "a NUL", apiKey: "test-api\0key" },
+    { name: "a trailing line feed", apiKey: "test-api-key\n" },
+    { name: "a tab", apiKey: "test-api\tkey" },
+    { name: "a unit separator", apiKey: "test-api\x1Fkey" },
+    { name: "a DEL", apiKey: "test-api\x7Fkey" },
+    { name: "a non-ASCII character", apiKey: "test-api-kéy" },
+  ])("should reject a MENTION_API_KEY with $name without repeating it", ({ apiKey }) => {
+    process.env.MENTION_API_KEY = apiKey;
+
+    expect(() => loadConfig()).toThrow(
+      new Error(
+        "MENTION_API_KEY must contain only printable ASCII characters, without line breaks or other control characters"
+      )
+    );
+  });
+
+  it("should accept a MENTION_API_KEY with a space and a tilde", () => {
+    process.env.MENTION_API_KEY = "test api~key";
+
+    expect(loadConfig().apiKey).toBe("test api~key");
+  });
+
+  it.each([
+    { apiBaseUrl: "", expected: "https://web.mention.com/api" },
+    { apiBaseUrl: "http://127.0.0.1:8080/api", expected: "http://127.0.0.1:8080/api" },
+  ])("should accept MENTION_API_BASE_URL=$apiBaseUrl", ({ apiBaseUrl, expected }) => {
+    process.env.MENTION_API_KEY = "test-api-key";
+    process.env.MENTION_API_BASE_URL = apiBaseUrl;
+
+    expect(loadConfig().apiBaseUrl).toBe(expected);
+  });
+
+  it.each([
+    "web.mention.com/api",
+    "https://web.mention.com ",
+    "https://web.mention.com\x01",
+    "ftp://web.mention.com/api",
+    "https://user:secret@web.mention.com/api",
+    "https://user@web.mention.com/api",
+    "https://:secret@web.mention.com/api",
+  ])("should reject MENTION_API_BASE_URL=%j without repeating it", (apiBaseUrl) => {
+    process.env.MENTION_API_KEY = "test-api-key";
+    process.env.MENTION_API_BASE_URL = apiBaseUrl;
+
+    expect(() => loadConfig()).toThrow(
+      new Error(
+        "MENTION_API_BASE_URL must be an http or https URL of visible ASCII characters, with no spaces, user name or password"
+      )
+    );
+  });
+
+  it.each([
     { timeout: "", expected: 30000 },
     { timeout: "1", expected: 1 },
     { timeout: "2147483647", expected: 2147483647 },
