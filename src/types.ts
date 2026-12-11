@@ -7,7 +7,7 @@ const GroupSchema = z.object({
 
 export const AccountResponseSchema = z.object({
   account: z.object({
-    id: z.string(),
+    id: z.string().min(1),
   }),
 });
 

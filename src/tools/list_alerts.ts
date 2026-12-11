@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { type MentionAPIClient, MentionApiError, parseResponse } from "../api-client.js";
+import { apiPath, type MentionAPIClient, MentionApiError, parseResponse } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import { type Alert, AlertsResponseSchema, ListAlertsArgsSchema } from "../types.js";
 
@@ -74,7 +74,8 @@ export function registerListAlertsTool(server: McpServer, apiClient: MentionAPIC
       if (limit) queryParams.append("limit", limit.toString());
       if (cursor) queryParams.append("cursor", cursor);
 
-      const endpoint = `/accounts/${accountId}/alerts${queryParams.toString() ? `?${queryParams.toString()}` : ""}`;
+      const path = apiPath`/accounts/${accountId}/alerts`;
+      const endpoint = queryParams.size ? `${path}?${queryParams}` : path;
       const data = parseResponse(
         AlertsResponseSchema,
         await fetchAlerts(apiClient, endpoint, cursor),

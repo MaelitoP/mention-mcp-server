@@ -440,17 +440,20 @@ describe("MentionAPIClient", () => {
       expect(await client.getAccountId()).toBe("test-account-id");
     });
 
-    it("should report an unexpected account id and log it once", async () => {
-      mockFetch.mockResolvedValue(Response.json({ account: { id: 1 } }));
+    it.each([1, ""])(
+      "should report an account id of %j as unexpected and log it once",
+      async (id) => {
+        mockFetch.mockResolvedValue(Response.json({ account: { id } }));
 
-      await expect(client.getAccountId()).rejects.toThrow(
-        new MentionApiError("The Mention API returned an unexpected account (account.id)")
-      );
-      expect(logError).toHaveBeenCalledExactlyOnceWith(
-        "Unexpected Mention API response",
-        expect.any(Array),
-        { what: "account" }
-      );
-    });
+        await expect(client.getAccountId()).rejects.toThrow(
+          new MentionApiError("The Mention API returned an unexpected account (account.id)")
+        );
+        expect(logError).toHaveBeenCalledExactlyOnceWith(
+          "Unexpected Mention API response",
+          expect.any(Array),
+          { what: "account" }
+        );
+      }
+    );
   });
 });
