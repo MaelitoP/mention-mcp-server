@@ -44,9 +44,13 @@ function compactAlert(alert: Alert) {
   };
 }
 
-async function fetchAlerts(apiClient: MentionAPIClient, endpoint: string, cursor?: string) {
+async function fetchAlerts(
+  apiClient: MentionAPIClient,
+  endpoint: string,
+  { cursor, signal }: { cursor: string | undefined; signal: AbortSignal }
+) {
   try {
-    return await apiClient.makeRequest(endpoint);
+    return await apiClient.makeRequest(endpoint, { signal });
   } catch (error) {
     if (cursor && error instanceof MentionApiError && error.status === 500) {
       throw new Error(
@@ -67,7 +71,7 @@ export function registerListAlertsTool(server: McpServer, apiClient: MentionAPIC
       inputSchema: ListAlertsArgsSchema,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async ({ limit, cursor }) => {
+    async ({ limit, cursor }, ctx) => {
       const accountId = await apiClient.getAccountId();
 
       const queryParams = new URLSearchParams();
@@ -78,7 +82,7 @@ export function registerListAlertsTool(server: McpServer, apiClient: MentionAPIC
       const endpoint = queryParams.size ? `${path}?${queryParams}` : path;
       const data = parseResponse(
         AlertsResponseSchema,
-        await fetchAlerts(apiClient, endpoint, cursor),
+        await fetchAlerts(apiClient, endpoint, { cursor, signal: ctx.mcpReq.signal }),
         "alert list"
       );
 

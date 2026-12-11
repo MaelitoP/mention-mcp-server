@@ -18,13 +18,14 @@ export function registerSetAlertPausedTool(server: McpServer, apiClient: Mention
         openWorldHint: true,
       },
     },
-    async ({ alert_id, paused }) => {
+    async ({ alert_id, paused }, ctx) => {
       const accountId = await apiClient.getAccountId();
       const action = paused ? "pause" : "unpause";
       const state = paused ? "paused" : "unpaused";
 
       await apiClient.makeRequest(apiPath`/accounts/${accountId}/alerts/${alert_id}/${action}`, {
         method: "POST",
+        signal: ctx.mcpReq.signal,
       });
 
       logInfo(`Alert ${state}`, { accountId, alertId: alert_id });

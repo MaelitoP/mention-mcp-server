@@ -14,12 +14,14 @@ export function registerGetAlertTool(server: McpServer, apiClient: MentionAPICli
       inputSchema: GetAlertArgsSchema,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async ({ alert_id }) => {
+    async ({ alert_id }, ctx) => {
       const accountId = await apiClient.getAccountId();
 
       const data = parseResponse(
         AlertResponseSchema,
-        await apiClient.makeRequest(apiPath`/accounts/${accountId}/alerts/${alert_id}`),
+        await apiClient.makeRequest(apiPath`/accounts/${accountId}/alerts/${alert_id}`, {
+          signal: ctx.mcpReq.signal,
+        }),
         "alert"
       );
 

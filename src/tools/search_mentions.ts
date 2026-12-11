@@ -107,7 +107,7 @@ export function registerSearchMentionsTool(server: McpServer, apiClient: Mention
       inputSchema: SearchMentionsArgsSchema,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async ({ alert_id, limit, next_page, ...filters }) => {
+    async ({ alert_id, limit, next_page, ...filters }, ctx) => {
       const page = next_page === undefined ? firstPage(filters) : decodePage(next_page);
 
       const accountId = await apiClient.getAccountId();
@@ -120,7 +120,7 @@ export function registerSearchMentionsTool(server: McpServer, apiClient: Mention
       const path = apiPath`/accounts/${accountId}/alerts/${alert_id}/mentions`;
       const data = parseResponse(
         MentionsResponseSchema,
-        await apiClient.makeRequest(`${path}?${query}`),
+        await apiClient.makeRequest(`${path}?${query}`, { signal: ctx.mcpReq.signal }),
         "mention list"
       );
       const mentions = data.mentions.slice(page.offset ?? 0);

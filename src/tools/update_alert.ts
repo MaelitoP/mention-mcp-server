@@ -19,14 +19,17 @@ export function registerUpdateAlertTool(server: McpServer, apiClient: MentionAPI
         openWorldHint: true,
       },
     },
-    async ({
-      alert_id,
-      included_keywords,
-      required_keywords,
-      excluded_keywords,
-      query_string,
-      ...updateData
-    }) => {
+    async (
+      {
+        alert_id,
+        included_keywords,
+        required_keywords,
+        excluded_keywords,
+        query_string,
+        ...updateData
+      },
+      ctx
+    ) => {
       const hasKeywords =
         included_keywords !== undefined ||
         required_keywords !== undefined ||
@@ -55,6 +58,7 @@ export function registerUpdateAlertTool(server: McpServer, apiClient: MentionAPI
         await apiClient.makeRequest(apiPath`/accounts/${accountId}/alerts/${alert_id}`, {
           method: "PUT",
           body: JSON.stringify(requestBody),
+          signal: ctx.mcpReq.signal,
         }),
         "alert"
       );

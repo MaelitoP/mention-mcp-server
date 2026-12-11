@@ -130,10 +130,11 @@ export class MentionAPIClient {
 
     logDebug("Making API request", { requestId, endpoint, method: options.method || "GET" });
 
+    const timeoutSignal = AbortSignal.timeout(this.config.requestTimeout);
     try {
       const response = await fetch(url, {
         ...options,
-        signal: AbortSignal.timeout(this.config.requestTimeout),
+        signal: options.signal ? AbortSignal.any([timeoutSignal, options.signal]) : timeoutSignal,
         headers: {
           Authorization: `Bearer ${this.config.apiKey}`,
           "Content-Type": "application/json",
@@ -159,6 +160,9 @@ export class MentionAPIClient {
             responseBody: rawErrorData,
           });
         } catch (readError) {
+          if (options.signal?.aborted) {
+            throw readError;
+          }
           readFailure = readError;
           if (isTimeout(readError)) {
             logError("Mention API request timed out while reading the error response", readError, {
@@ -233,6 +237,11 @@ export class MentionAPIClient {
         const errorMsg = "Request timeout";
         logError(errorMsg, error, { requestId, endpoint, timeout: this.config.requestTimeout });
         throw new MentionApiError(errorMsg, { cause: error });
+      }
+
+      if (options.signal?.aborted) {
+        logDebug("Mention API request cancelled", { requestId, endpoint });
+        throw new MentionApiError("Request cancelled", { cause: error });
       }
 
       const errorMsg = `Network request failed: ${error instanceof Error ? error.message : String(error)}`;

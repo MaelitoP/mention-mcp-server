@@ -359,24 +359,66 @@ describe("MentionAPIClient", () => {
       );
     });
 
-    it("should time out when the response body stalls", { timeout: 1000 }, async () => {
-      const slowClient = new MentionAPIClient({ ...config, requestTimeout: 10 }, "1.2.3");
-      mockFetch.mockImplementation(async (_url, init) => {
-        const signal = init?.signal;
-        const body = new ReadableStream({
-          start(controller) {
-            signal?.addEventListener("abort", () => controller.error(signal.reason));
-          },
-        });
-        return new Response(body);
+    function stalledBody(signal: AbortSignal | null | undefined) {
+      return new ReadableStream({
+        start(controller) {
+          signal?.addEventListener("abort", () => controller.error(signal.reason));
+        },
       });
+    }
 
-      await expect(slowClient.makeRequest("/test")).rejects.toThrow(
-        new MentionApiError("Request timeout", {
-          cause: expect.objectContaining({ name: "TimeoutError" }),
-        })
-      );
-    });
+    it.each([
+      { label: "without a caller signal", requestInit: {} },
+      { label: "with a caller signal", requestInit: { signal: new AbortController().signal } },
+    ])(
+      "should time out when the response body stalls, $label",
+      { timeout: 1000 },
+      async ({ requestInit }) => {
+        const slowClient = new MentionAPIClient({ ...config, requestTimeout: 10 }, "1.2.3");
+        mockFetch.mockImplementation(async (_url, init) => new Response(stalledBody(init?.signal)));
+
+        await expect(slowClient.makeRequest("/test", requestInit)).rejects.toThrow(
+          new MentionApiError("Request timeout", {
+            cause: expect.objectContaining({ name: "TimeoutError" }),
+          })
+        );
+      }
+    );
+
+    it.each([
+      {
+        phase: "waiting for the response",
+        respond: (signal: AbortSignal | null | undefined, cancel: () => void) =>
+          new Promise<Response>((_resolve, reject) => {
+            signal?.addEventListener("abort", () => reject(signal.reason));
+            cancel();
+          }),
+      },
+      {
+        phase: "reading an error body",
+        respond: async (signal: AbortSignal | null | undefined, cancel: () => void) => {
+          const response = new Response(stalledBody(signal), {
+            status: 500,
+            statusText: "Internal Server Error",
+          });
+          cancel();
+          return response;
+        },
+      },
+    ])(
+      "should abort the request and say it was cancelled when the caller cancels while $phase",
+      async ({ respond }) => {
+        const caller = new AbortController();
+        mockFetch.mockImplementation((_url, init) =>
+          respond(init?.signal, () => caller.abort("client cancelled"))
+        );
+
+        await expect(client.makeRequest("/test", { signal: caller.signal })).rejects.toThrow(
+          new MentionApiError("Request cancelled", { cause: "client cancelled" })
+        );
+        expect(logError).not.toHaveBeenCalled();
+      }
+    );
   });
 
   describe("parseResponse", () => {

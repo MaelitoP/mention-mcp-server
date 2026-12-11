@@ -144,7 +144,9 @@ The server also has one prompt, `weekly-brand-report`. It takes `alerts`, the na
 
 ## Shutdown
 
-The server stops reading requests when the client closes its standard input, which is how MCP clients stop a stdio server. A tool call still running at that moment gets no response, but it is not cancelled: it finishes its Mention API requests, a change to an alert included, then the server exits. A client that needs the result keeps standard input open until it arrives, and checks with `get_alert` or `list_alerts` before retrying a call that changes an alert.
+The server exits when the client closes its standard input, which is how MCP clients stop a stdio server. A tool call still running at that moment gets no response: its pending Mention API requests are aborted and it sends no new ones. A client that needs the result keeps standard input open until it arrives.
+
+A `notifications/cancelled` for a running tool call stops its Mention API requests the same way, except a lookup of the account id that other tool calls may be waiting for. In both cases, a change to an alert that the API had already received may still be applied: check with `get_alert` or `list_alerts` before retrying a call that changes an alert.
 
 ## Upgrading from 1.x
 
