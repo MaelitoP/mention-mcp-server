@@ -3,9 +3,21 @@ import { z } from "zod";
 // Matches a lone surrogate, which encodeURIComponent throws on; a well-formed pair is one code point, not Cs.
 const LONE_SURROGATE = /\p{Cs}/u;
 
-export function isEncodablePathSegment(value: string): boolean {
-  return value !== "" && value !== "." && value !== ".." && !LONE_SURROGATE.test(value);
+function isWellFormed(value: string): boolean {
+  return !LONE_SURROGATE.test(value);
 }
+
+export function isEncodablePathSegment(value: string): boolean {
+  return value !== "" && value !== "." && value !== ".." && isWellFormed(value);
+}
+
+// For every free-form string sent in a query string: a lone surrogate would reach the API as another value.
+const WellFormedStringSchema = z
+  .string()
+  .refine(
+    isWellFormed,
+    "Expected text without a lone surrogate (half of a UTF-16 pair, such as an emoji cut in two)"
+  );
 
 const AccountIdSchema = z
   .string()
@@ -83,10 +95,9 @@ export const ListAlertsArgsSchema = z.object({
     .max(100)
     .optional()
     .describe("Maximum number of alerts to return (1-100)"),
-  cursor: z
-    .string()
-    .optional()
-    .describe("The cursor of a previous list_alerts result, to get the following page"),
+  cursor: WellFormedStringSchema.optional().describe(
+    "The cursor of a previous list_alerts result, to get the following page"
+  ),
 });
 
 const AlertIdParamSchema = z
@@ -400,12 +411,11 @@ export const SearchMentionsArgsSchema = z
       .describe(
         "Only mentions with one of these tones: -1 negative, 0 neutral, 1 positive. Cannot be combined with unread, favorite, q, tag, or folder spam or trash; with q or tag, add tone:negative, tone:neutral or tone:positive to q instead."
       ),
-    source: z
-      .string()
-      .optional()
-      .describe("Only mentions from this source, e.g. 'twitter', 'news' or 'web'."),
+    source: WellFormedStringSchema.optional().describe(
+      "Only mentions from this source, e.g. 'twitter', 'news' or 'web'."
+    ),
     countries: z
-      .array(z.string().length(2))
+      .array(WellFormedStringSchema.length(2))
       .optional()
       .describe("Only mentions from these countries (ISO 3166-1 alpha-2 codes)"),
     folder: z
@@ -426,16 +436,12 @@ export const SearchMentionsArgsSchema = z
       .describe(
         "true returns only favorite mentions. Cannot be combined with unread, tone, or folder spam or trash."
       ),
-    q: z
-      .string()
-      .min(1)
+    q: WellFormedStringSchema.min(1)
       .optional()
       .describe(
         "Search query, e.g. 'tone:(neutral OR positive) language:en' or 'published_at:[2026-11-01 TO 2026-11-30]'. Cannot be combined with unread or tone."
       ),
-    tag: z
-      .string()
-      .min(1)
+    tag: WellFormedStringSchema.min(1)
       .optional()
       .describe(
         "Only mentions with this tag, by the name listed in a mention's tags. Cannot be combined with unread or tone."
@@ -583,16 +589,16 @@ export const GetAlertStatsArgsSchema = z.object({
     .array(z.number().int().min(-1).max(1))
     .optional()
     .describe("Filter stats by tone: -1 (negative), 0 (neutral), 1 (positive)"),
-  languages: z.array(z.string()).optional().describe("Filter stats by language codes"),
+  languages: z.array(WellFormedStringSchema).optional().describe("Filter stats by language codes"),
   sources: z
-    .array(z.string())
+    .array(WellFormedStringSchema)
     .optional()
     .describe("Filter stats by source types (e.g., 'twitter', 'web', 'news')"),
   countries: z
-    .array(z.string().length(2))
+    .array(WellFormedStringSchema.length(2))
     .optional()
     .describe("Filter stats by country ISO codes (2-letter format)"),
-  tags: z.array(z.string()).optional().describe("Filter stats by specific tags"),
+  tags: z.array(WellFormedStringSchema).optional().describe("Filter stats by specific tags"),
   week_day_stats: z
     .boolean()
     .optional()
