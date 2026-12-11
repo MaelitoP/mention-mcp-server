@@ -105,8 +105,8 @@ const MonitoredPagesSchema = z
   .array(
     z
       .object({
-        name: z.string().nullish(),
-        url: z.string().nullish(),
+        name: z.string().nullish().catch(undefined),
+        url: z.string().nullish().catch(undefined),
         valid: z.boolean().nullish().catch(undefined),
       })
       .catch({})
