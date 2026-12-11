@@ -20,7 +20,7 @@ The server is a Node.js process that speaks MCP over standard input and output a
 
 ## Startup
 
-`src/index.ts` reads the version from the `package.json` one directory above it, calls `loadConfig()` and creates one `MentionAPIClient`. A missing `package.json` or one without a `version` string, a missing `MENTION_API_KEY`, or an invalid `MCP_REQUEST_TIMEOUT` or `MENTION_READ_ONLY` makes startup throw: the error is logged as `Failed to start MCP server` and the process exits with status 1. Then it starts the server:
+`src/index.ts` reads the version from the `package.json` one directory above it, calls `loadConfig()` and creates one `MentionAPIClient`. A missing `package.json` or one without a `version` string, a missing `MENTION_API_KEY` or one with a character outside printable ASCII, a `MENTION_API_BASE_URL` that is not an `http` or `https` URL of visible ASCII characters or has a user name or password, or an invalid `MCP_REQUEST_TIMEOUT` or `MENTION_READ_ONLY` makes startup throw: the error is logged as `Failed to start MCP server` and the process exits with status 1. The errors for `MENTION_API_KEY` and `MENTION_API_BASE_URL` give the rule, never the value, because these values can hold secrets that `fetch` would otherwise repeat in its error messages. Then it starts the server:
 
 ```ts
 serveStdio(() => createServer(apiClient, version, { readOnly: config.readOnly }), {
