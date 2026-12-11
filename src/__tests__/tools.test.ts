@@ -416,7 +416,7 @@ describe("MCP server", () => {
       mockApiClient.makeRequest.mockImplementation(async (endpoint) => responses[endpoint]);
     }
 
-    it("should return the groups, alert limit and visible codes as compact JSON", async () => {
+    it("should return the groups, alert limit and the codes that alerts accept as compact JSON", async () => {
       mockResponses({
         "/accounts/me": {
           account: {
@@ -445,6 +445,14 @@ describe("MCP server", () => {
           alert_sources: {
             web: { code: "web", name: "Web", hidden: false, icons: {} },
             twitter: { code: "twitter", name: "X (Twitter)", hidden: false },
+            youtube: { code: "youtube", name: "Youtube", hidden: true },
+            tiktok: { code: "tiktok", name: "Tiktok", hidden: true },
+            pinterest: { code: "pinterest", name: "Pinterest", hidden: true },
+            radio: { code: "radio", name: "Radio in US & Canada", hidden: true },
+            tv: { code: "tv", name: "TV in US & Canada", hidden: true },
+            linkedin: { code: "linkedin", name: "LinkedIn", hidden: true },
+            reviews: { code: "reviews", name: "Reviews", hidden: true },
+            linkedin_self: { code: "linkedin_self", name: "LinkedIn", hidden: true },
             demo: { code: "demo", name: "alert.source_group.demo", hidden: true },
           },
           alert_colors: ["#05e363"],
@@ -464,7 +472,16 @@ describe("MCP server", () => {
             ],
             max_alerts: 20,
             languages: { en: "English", fr: "French" },
-            sources: { web: "Web", twitter: "X (Twitter)" },
+            sources: {
+              web: "Web",
+              twitter: "X (Twitter)",
+              youtube: "Youtube",
+              tiktok: "Tiktok",
+              pinterest: "Pinterest",
+              radio: "Radio in US & Canada",
+              tv: "TV in US & Canada",
+              linkedin: "LinkedIn",
+            },
             countries: ["FR", "GB"],
           })
         )
