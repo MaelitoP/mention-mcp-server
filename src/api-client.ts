@@ -117,6 +117,7 @@ export class MentionAPIClient {
   private cachedAccountId: string | null = null;
   private accountCacheExpiry = 0;
   private readonly accountCacheTTL = 5 * 60 * 1000; // 5 minutes
+  private pendingAccountId: Promise<string> | null = null;
 
   constructor(config: Config, serverVersion: string) {
     this.config = config;
@@ -240,13 +241,19 @@ export class MentionAPIClient {
   }
 
   async getAccountId(): Promise<string> {
-    const now = Date.now();
-
-    if (this.cachedAccountId !== null && now < this.accountCacheExpiry) {
+    if (this.cachedAccountId !== null && Date.now() < this.accountCacheExpiry) {
       logDebug("Using cached account id");
       return this.cachedAccountId;
     }
 
+    this.pendingAccountId ??= this.fetchAccountId().finally(() => {
+      this.pendingAccountId = null;
+    });
+    return this.pendingAccountId;
+  }
+
+  private async fetchAccountId(): Promise<string> {
+    const now = Date.now();
     const rawData = await this.makeRequest("/accounts/me");
     const { account } = parseResponse(AccountResponseSchema, rawData, "account");
 

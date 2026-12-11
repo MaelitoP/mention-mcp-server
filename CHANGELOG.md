@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `get_account` no longer returns `advanced_query_access`, `statistics_access` and `search_access`: Mention API access comes with the highest plan, which includes advanced queries, statistics and search. The server instructions and the `query_string` description of `create_alert` no longer tell the model to check `advanced_query_access`
 - `search_mentions` no longer says that the API returned no mentions because the account's plan has no search access, and the descriptions of `sort`, `source`, `q` and `tag` no longer say they need search access
 
+### Fixed
+- Tool calls other than `get_account` that run while the account id is not cached share one `/accounts/me` request instead of each sending its own, which used up requests from the API's rate limit. If that request fails, all of them get the error and the next tool call sends a new request
+
 ## [2.0.0] - 2026-12-09
 
 ### Migrating from 1.5.0
