@@ -31,7 +31,7 @@ export function registerGetAccountTool(server: McpServer, apiClient: MentionAPIC
       const appData = parseResponse(
         AppDataResponseSchema,
         rawAppData,
-        "list of languages, countries and sources"
+        "list of languages, sources and countries"
       );
 
       const languageEntries = Object.entries(appData.alert_languages ?? {}).map(
@@ -53,7 +53,7 @@ export function registerGetAccountTool(server: McpServer, apiClient: MentionAPIC
               alert_count: group.number_of_alerts ?? undefined,
             }))
           : undefined,
-        max_alerts: account.subscription.max_alerts ?? undefined,
+        max_alerts: account.subscription?.max_alerts ?? undefined,
         languages: languageEntries.length ? Object.fromEntries(languageEntries) : undefined,
         sources: sourceEntries.length ? Object.fromEntries(sourceEntries) : undefined,
         countries: countries.length ? countries : undefined,

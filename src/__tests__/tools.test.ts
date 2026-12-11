@@ -488,16 +488,14 @@ describe("MCP server", () => {
       );
     });
 
-    it("should leave out fields that are missing or empty", async () => {
+    it.each([
+      { name: "max_alerts is null", account: { subscription: { max_alerts: null } } },
+      { name: "subscription is null", account: { subscription: null } },
+      { name: "the account has no subscription", account: {} },
+    ])("should leave out fields that are missing or empty when $name", async ({ account }) => {
       mockResponses({
         "/accounts/me": {
-          account: {
-            id: "account-1",
-            subscription: {
-              max_alerts: null,
-            },
-            groups: [],
-          },
+          account: { id: "account-1", groups: [], ...account },
         },
         "/app/data": {
           alert_languages: {},
@@ -515,19 +513,19 @@ describe("MCP server", () => {
       {
         name: "the account",
         responses: {
-          "/accounts/me": { account: { id: 1, subscription: {} } },
+          "/accounts/me": { account: { id: 1 } },
           "/app/data": {},
         },
         error: "The Mention API returned an unexpected account (account.id)",
       },
       {
-        name: "the languages, countries and sources",
+        name: "the languages, sources and countries",
         responses: {
-          "/accounts/me": { account: { id: "account-1", subscription: {} } },
+          "/accounts/me": { account: { id: "account-1" } },
           "/app/data": { alert_sources: { web: { name: "Web" } } },
         },
         error:
-          "The Mention API returned an unexpected list of languages, countries and sources (alert_sources.web.hidden)",
+          "The Mention API returned an unexpected list of languages, sources and countries (alert_sources.web.hidden)",
       },
     ])("should report $name as an unexpected API response", async ({ responses, error }) => {
       mockResponses(responses);
