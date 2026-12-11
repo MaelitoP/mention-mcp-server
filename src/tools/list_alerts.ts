@@ -1,12 +1,19 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { apiPath, type MentionAPIClient, MentionApiError, parseResponse } from "../api-client.js";
+import {
+  apiPath,
+  type MentionAPIClient,
+  MentionApiError,
+  parseResponse,
+  withFirstIssuePath,
+} from "../api-client.js";
 import { logInfo, logWarn } from "../logger.js";
 import {
-  type Alert,
   AlertIdSchema,
-  AlertSchema,
   AlertsResponseSchema,
+  isAlertId,
   ListAlertsArgsSchema,
+  type ListedAlert,
+  ListedAlertSchema,
 } from "../types.js";
 
 const MAX_QUERY_SUMMARY_LENGTH = 100;
@@ -20,7 +27,7 @@ function keywordClause(label: string, words: string[] | null | undefined) {
   return words?.length ? `${label}: ${words.map(formatKeyword).join(", ")}` : undefined;
 }
 
-function querySummary(query: Alert["query"]) {
+function querySummary(query: ListedAlert["query"]) {
   const full =
     query.query_string ||
     [
@@ -37,7 +44,7 @@ function querySummary(query: Alert["query"]) {
   return `${chars.slice(0, MAX_QUERY_SUMMARY_LENGTH - 1).join("")}…`;
 }
 
-function compactAlert(alert: Alert) {
+function compactAlert(alert: ListedAlert) {
   return {
     id: alert.id,
     name: alert.name,
@@ -51,25 +58,24 @@ function compactAlert(alert: Alert) {
 }
 
 function parseAlerts(items: unknown[]) {
-  const alerts: Alert[] = [];
+  const alerts: ListedAlert[] = [];
   const leftOut: string[] = [];
   for (const [index, item] of items.entries()) {
-    const result = AlertSchema.safeParse(item);
+    const result = ListedAlertSchema.safeParse(item);
     if (result.success) {
       alerts.push(result.data);
       continue;
     }
     const id = AlertIdSchema.safeParse(item).data?.id;
     const label =
-      id !== undefined && /^\w{1,64}$/.test(String(id))
+      id !== undefined && isAlertId(String(id))
         ? `alert ${id}`
         : `the alert at position ${index + 1}`;
-    const path = result.error.issues[0]?.path.map(String).join(".");
     logWarn("Unexpected alert in a Mention API alert list", {
       alert: label,
       issues: result.error.issues,
     });
-    leftOut.push(path ? `${label} (${path})` : label);
+    leftOut.push(withFirstIssuePath(label, result.error));
   }
   return { alerts, leftOut };
 }
@@ -97,7 +103,7 @@ export function registerListAlertsTool(server: McpServer, apiClient: MentionAPIC
     "list_alerts",
     {
       title: "List Alerts",
-      description: `List the account's alerts. Each alert has id, name, group_id, paused, query, sources, languages and quota_used; a field that is missing, empty, false or zero is left out. query is a one-line summary cut at ${MAX_QUERY_SUMMARY_LENGTH} characters: an advanced alert's query string, or a basic alert's included, required and excluded keywords. get_alert returns an alert's untruncated query and its settings. When the result has a cursor, more alerts remain: pass it back as cursor, with the same limit if one was given, to get the following page.`,
+      description: `List the account's alerts. Each alert has id, name, group_id, paused, query, sources, languages and quota_used; a field that is missing, empty, false or zero is left out. query is a one-line summary cut at ${MAX_QUERY_SUMMARY_LENGTH} characters: an advanced alert's query string, or a basic alert's included, required and excluded keywords. get_alert returns an alert's untruncated query and its settings. An alert that the Mention API returns in an unexpected shape is left out and named, by id or position, in a note before the result; get_alert fails on it too. When the result has a cursor, more alerts remain: pass it back as cursor, with the same limit if one was given, to get the following page.`,
       inputSchema: ListAlertsArgsSchema,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
@@ -118,7 +124,13 @@ export function registerListAlertsTool(server: McpServer, apiClient: MentionAPIC
 
       const { alerts, leftOut } = parseAlerts(data.alerts);
 
-      logInfo("Alerts listed", { accountId, limit, cursor });
+      logInfo("Alerts listed", {
+        accountId,
+        limit,
+        cursor,
+        count: alerts.length,
+        leftOut: leftOut.length,
+      });
 
       const result = {
         alerts: alerts.map(compactAlert),

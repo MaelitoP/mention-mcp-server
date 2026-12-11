@@ -2,7 +2,7 @@ import { Client, InMemoryTransport, ProtocolErrorCode } from "@modelcontextproto
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { afterEach, beforeEach, describe, expect, it, type Mock, onTestFinished, vi } from "vitest";
 import { MentionAPIClient } from "../api-client.js";
-import { logError, logWarn } from "../logger.js";
+import { logError, logInfo, logWarn } from "../logger.js";
 import { createServer } from "../server.js";
 import { CreateAlertArgsSchema, UpdateAlertArgsSchema } from "../types.js";
 
@@ -989,9 +989,15 @@ describe("MCP server", () => {
       mockApiClient.makeRequest.mockResolvedValue({
         alerts: [
           { id: "1", name: "A", query: { type: "basic" } },
-          { id: "2", name: "B", query: { type: "basic", monitored_website: {} } },
+          {
+            id: "2",
+            name: "B",
+            description: 1,
+            countries: "FR",
+            query: { monitored_website: {} },
+          },
           null,
-          { id: "4, alert 6", name: null, query: { type: "basic" } },
+          { id: "Az_-4", name: null, query: { type: "basic" } },
           { id: "5", name: "E", query: { type: "basic" } },
         ],
         _links: { more: { params: { cursor: "page2" } } },
@@ -1003,13 +1009,14 @@ describe("MCP server", () => {
         content: [
           {
             type: "text",
-            text: "Left out of alerts because of an unexpected shape in the Mention API response: alert 2 (query.monitored_website.domain), the alert at position 3, the alert at position 4 (name).",
+            text: "Left out of alerts because of an unexpected shape in the Mention API response: the alert at position 3, alert Az_-4 (name).",
           },
           {
             type: "text",
             text: JSON.stringify({
               alerts: [
                 { id: "1", name: "A" },
+                { id: "2", name: "B" },
                 { id: "5", name: "E" },
               ],
               cursor: "page2",
@@ -1021,23 +1028,44 @@ describe("MCP server", () => {
       expect(vi.mocked(logWarn).mock.calls).toEqual([
         [
           warning,
-          {
-            alert: "alert 2",
-            issues: [expect.objectContaining({ path: ["query", "monitored_website", "domain"] })],
-          },
-        ],
-        [
-          warning,
           { alert: "the alert at position 3", issues: [expect.objectContaining({ path: [] })] },
         ],
-        [
-          warning,
-          {
-            alert: "the alert at position 4",
-            issues: [expect.objectContaining({ path: ["name"] })],
-          },
-        ],
+        [warning, { alert: "alert Az_-4", issues: [expect.objectContaining({ path: ["name"] })] }],
       ]);
+      expect(logInfo).toHaveBeenCalledExactlyOnceWith("Alerts listed", {
+        accountId: "test-account",
+        limit: undefined,
+        cursor: undefined,
+        count: 3,
+        leftOut: 2,
+      });
+    });
+
+    it.each([
+      {
+        name: "by its id when the id is a number",
+        alert: { id: 7, name: "G", query: {} },
+        note: "alert 7 (id)",
+      },
+      {
+        name: "by its position when the other alert tools would reject its id",
+        alert: { id: "4, alert 6", name: "D", query: {} },
+        note: "the alert at position 1 (id)",
+      },
+    ])("should name a left-out alert $name", async ({ alert, note }) => {
+      mockApiClient.makeRequest.mockResolvedValue({ alerts: [alert] });
+
+      const result = await callTool("list_alerts", {});
+
+      expect(result).toEqual({
+        content: [
+          {
+            type: "text",
+            text: `Left out of alerts because of an unexpected shape in the Mention API response: ${note}.`,
+          },
+          { type: "text", text: JSON.stringify({ alerts: [] }) },
+        ],
+      });
     });
 
     it("should leave out a quota_used that is out of range or not a number instead of failing the page", async () => {
