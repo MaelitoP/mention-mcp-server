@@ -1,7 +1,6 @@
 export interface Config {
   apiKey: string;
   apiBaseUrl: string;
-  logLevel: string;
   requestTimeout: number;
   readOnly: boolean;
 }
@@ -35,7 +34,6 @@ export function loadConfig(): Config {
   return {
     apiKey,
     apiBaseUrl: process.env.MENTION_API_BASE_URL || "https://web.mention.com/api",
-    logLevel: process.env.MCP_LOG_LEVEL || "info",
     requestTimeout: parseRequestTimeout(process.env.MCP_REQUEST_TIMEOUT || "30000"),
     readOnly: parseReadOnly(process.env.MENTION_READ_ONLY || "false"),
   };

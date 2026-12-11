@@ -118,10 +118,11 @@ export function registerSearchMentionsTool(server: McpServer, apiClient: Mention
       const query = new URLSearchParams(page.query);
       query.set("limit", String(apiLimit));
       const path = apiPath`/accounts/${accountId}/alerts/${alert_id}/mentions`;
+      const endpoint = `${path}?${query}`;
       const data = parseResponse(
         MentionsResponseSchema,
-        await apiClient.makeRequest(`${path}?${query}`, { signal: ctx.mcpReq.signal }),
-        "mention list"
+        await apiClient.makeRequest(endpoint, { signal: ctx.mcpReq.signal }),
+        { what: "mention list", endpoint }
       );
       const mentions = data.mentions.slice(page.offset ?? 0);
 

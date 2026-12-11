@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `get_alert`, `create_alert` and `update_alert` list a monitored page by its URL when the Mention API gives a `name` that is not a string, and by its name when the `url` is not a string, instead of as `page without name or URL`
 - The server exits with status 1 and logs `Failed to start MCP server` when its `package.json` is missing or has no `version`, instead of starting and reporting version `1.0.0` to the client and in the `User-Agent` of its Mention API requests
 - `get_alert`, `update_alert`, `set_alert_paused` and `search_mentions` accept only an `alert_id` of 1 to 64 letters, digits, `_` or `-`, and `get_alert_stats` only such ids in `alerts`. This narrows the accepted input: any other id, such as one with `/`, `\`, `%`, `.`, a space or a lone surrogate, gets `Expected an alert id from list_alerts: 1 to 64 letters, digits, _ or -` and sends no request. These tools used to URL-encode any `alert_id` into the request path, so `../x` reached the Mention API as `..%2Fx`, which a server that decodes `%2F` before routing would read as another path. The alert ids the Mention API returns are digits
+- Error logs include the error's `cause` chain, up to 5 levels, with the name, message and code of each cause, so a `Network request failed: fetch failed` log shows the reason, such as `ECONNREFUSED` or `ECONNRESET`. The `Unexpected Mention API response` log names the `endpoint` the response came from
 
 ## [2.0.0] - 2026-12-09
 

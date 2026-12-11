@@ -46,6 +46,69 @@ describe("Logger", () => {
     ]);
   });
 
+  const circular: Record<string, unknown> = {};
+  circular.self = circular;
+
+  it.each([
+    {
+      label: "a fetch failure",
+      cause: new TypeError("fetch failed", {
+        cause: Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:443"), {
+          code: "ECONNREFUSED",
+          syscall: "connect",
+          address: "127.0.0.1",
+          port: 443,
+        }),
+      }),
+      logged: {
+        name: "TypeError",
+        message: "fetch failed",
+        cause: {
+          name: "Error",
+          message: "connect ECONNREFUSED 127.0.0.1:443",
+          code: "ECONNREFUSED",
+        },
+      },
+    },
+    {
+      label: "a timeout",
+      cause: new DOMException("The operation was aborted due to timeout", "TimeoutError"),
+      logged: { name: "TimeoutError", message: "The operation was aborted due to timeout" },
+    },
+    { label: "a string", cause: "Bearer test-api-key", logged: { type: "string" } },
+    { label: "a circular object", cause: circular, logged: { type: "object" } },
+  ])("should log the cause of an error when it is $label", ({ cause, logged }) => {
+    const { entries } = captureOutput();
+
+    logError("Request failed", new Error("Request failed", { cause }), { endpoint: "/test" });
+
+    expect(entries()).toEqual([
+      {
+        time: expect.any(String),
+        level: "error",
+        msg: "Request failed",
+        context: { endpoint: "/test" },
+        error: {
+          name: "Error",
+          message: "Request failed",
+          stack: expect.any(String),
+          cause: logged,
+        },
+      },
+    ]);
+  });
+
+  it("should stop after five levels of causes even when the chain loops", () => {
+    const { entries } = captureOutput();
+    const error = new Error("retrying");
+    error.cause = error;
+    const retrying = (cause?: object) => ({ name: "Error", message: "retrying", cause });
+
+    logError("Request failed", error);
+
+    expect(entries()[0].error.cause).toEqual(retrying(retrying(retrying(retrying(retrying())))));
+  });
+
   it.each([
     { level: undefined, expected: ["info", "warn"] },
     { level: "verbose", expected: ["info", "warn"] },

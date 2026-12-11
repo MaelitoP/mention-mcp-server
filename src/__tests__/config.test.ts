@@ -19,7 +19,6 @@ describe("Config", () => {
 
     expect(config.apiKey).toBe("test-api-key");
     expect(config.apiBaseUrl).toBe("https://web.mention.com/api");
-    expect(config.logLevel).toBe("info");
     expect(config.requestTimeout).toBe(30000);
     expect(config.readOnly).toBe(false);
   });
@@ -33,13 +32,11 @@ describe("Config", () => {
   it("should use custom environment variables", () => {
     process.env.MENTION_API_KEY = "test-api-key";
     process.env.MENTION_API_BASE_URL = "https://custom.api.com";
-    process.env.MCP_LOG_LEVEL = "debug";
     process.env.MCP_REQUEST_TIMEOUT = "60000";
 
     const config = loadConfig();
 
     expect(config.apiBaseUrl).toBe("https://custom.api.com");
-    expect(config.logLevel).toBe("debug");
     expect(config.requestTimeout).toBe(60000);
   });
 
