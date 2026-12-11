@@ -1,12 +1,12 @@
 import type { ZodType } from "zod";
 import type { Config } from "./config.js";
 import { logDebug, logError } from "./logger.js";
-import { AccountResponseSchema } from "./types.js";
+import { type AccountId, AccountResponseSchema, isEncodablePathSegment } from "./types.js";
 
 export function apiPath(strings: TemplateStringsArray, ...segments: string[]): string {
   for (const segment of segments) {
-    if (segment === "" || segment === "." || segment === "..") {
-      throw new Error(`Invalid path segment: "${segment}"`);
+    if (!isEncodablePathSegment(segment)) {
+      throw new Error(`Invalid path segment: ${JSON.stringify(segment)}`);
     }
   }
   return String.raw({ raw: strings }, ...segments.map(encodeURIComponent));
@@ -262,10 +262,7 @@ export class MentionAPIClient {
     return this.pendingAccountId;
   }
 
-  cacheAccountId(accountId: string): void {
-    if (accountId === "") {
-      return;
-    }
+  cacheAccountId(accountId: AccountId): void {
     this.cachedAccountId = accountId;
     this.accountCacheExpiry = Date.now() + this.accountCacheTTL;
   }

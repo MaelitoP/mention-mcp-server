@@ -29,12 +29,12 @@ export function registerGetAccountTool(server: McpServer, apiClient: MentionAPIC
         apiClient.makeRequest("/app/data", { signal }),
       ]);
       const { account } = parseResponse(AccountDetailsResponseSchema, rawAccount, "account");
-      apiClient.cacheAccountId(account.id);
       const appData = parseResponse(
         AppDataResponseSchema,
         rawAppData,
         "list of languages, sources and countries"
       );
+      apiClient.cacheAccountId(account.id);
 
       const languageEntries = Object.entries(appData.alert_languages ?? {}).map(
         ([code, language]) => [code, language.name] as const

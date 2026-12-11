@@ -1,5 +1,27 @@
 import { z } from "zod";
 
+// Matches a lone surrogate, which encodeURIComponent throws on; a well-formed pair is one code point, not Cs.
+const LONE_SURROGATE = /\p{Cs}/u;
+
+export function isEncodablePathSegment(value: string): boolean {
+  return value !== "" && value !== "." && value !== ".." && !LONE_SURROGATE.test(value);
+}
+
+const AccountIdSchema = z
+  .string()
+  .refine(
+    isEncodablePathSegment,
+    "Expected an id that is not empty, . or .., and has no lone surrogate"
+  )
+  .brand<"AccountId">();
+
+export type AccountId = z.infer<typeof AccountIdSchema>;
+
+// The API encodes an empty object as [], as it does for stats.
+function emptyArrayAsNull(value: unknown): unknown {
+  return Array.isArray(value) && value.length === 0 ? null : value;
+}
+
 const GroupSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -7,7 +29,7 @@ const GroupSchema = z.object({
 
 export const AccountResponseSchema = z.object({
   account: z.object({
-    id: z.string().min(1),
+    id: AccountIdSchema,
   }),
 });
 
@@ -19,13 +41,16 @@ const DisplayCountSchema = z.number().nullish().catch(undefined);
 
 export const AccountDetailsResponseSchema = z.object({
   account: z.object({
-    id: z.string(),
-    subscription: z
-      .object({
-        max_alerts: PlanLimitSchema,
-        max_languages_per_alert: PlanLimitSchema,
-      })
-      .nullish(),
+    id: AccountIdSchema,
+    subscription: z.preprocess(
+      emptyArrayAsNull,
+      z
+        .object({
+          max_alerts: PlanLimitSchema,
+          max_languages_per_alert: PlanLimitSchema,
+        })
+        .nullish()
+    ),
     groups: z.array(GroupSchema.extend({ number_of_alerts: DisplayCountSchema })).nullish(),
   }),
 });
@@ -94,9 +119,8 @@ export const AlertSchema = z.object({
     included_keywords: z.array(z.string()).nullish(),
     required_keywords: z.array(z.string()).nullish(),
     excluded_keywords: z.array(z.string()).nullish(),
-    // The API encodes an empty object as [], as it does for stats.
     monitored_website: z.preprocess(
-      (value) => (Array.isArray(value) && value.length === 0 ? null : value),
+      emptyArrayAsNull,
       z.object({ domain: z.string(), block_self: z.boolean().nullish() }).nullish()
     ),
     query_string: z.string().nullish(),
