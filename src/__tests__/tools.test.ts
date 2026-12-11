@@ -416,7 +416,7 @@ describe("MCP server", () => {
       mockApiClient.makeRequest.mockImplementation(async (endpoint) => responses[endpoint]);
     }
 
-    it("should return the groups, alert limit and the codes that alerts accept as compact JSON", async () => {
+    it("should return the groups, plan limits and the codes that alerts accept as compact JSON", async () => {
       mockResponses({
         "/accounts/me": {
           account: {
@@ -427,6 +427,7 @@ describe("MCP server", () => {
               statistics_access: true,
               search_access: true,
               max_alerts: 20,
+              max_languages_per_alert: 100,
               plan_name: "Example plan",
             },
             groups: [
@@ -471,6 +472,7 @@ describe("MCP server", () => {
               { id: "1000003", name: "Example Shop" },
             ],
             max_alerts: 20,
+            max_languages_per_alert: 100,
             languages: { en: "English", fr: "French" },
             sources: {
               web: "Web",
@@ -489,7 +491,10 @@ describe("MCP server", () => {
     });
 
     it.each([
-      { name: "max_alerts is null", account: { subscription: { max_alerts: null } } },
+      {
+        name: "the limits are null",
+        account: { subscription: { max_alerts: null, max_languages_per_alert: null } },
+      },
       { name: "subscription is null", account: { subscription: null } },
       { name: "the account has no subscription", account: {} },
     ])("should leave out fields that are missing or empty when $name", async ({ account }) => {

@@ -17,6 +17,7 @@ export const AccountDetailsResponseSchema = z.object({
     subscription: z
       .object({
         max_alerts: z.number().nullish(),
+        max_languages_per_alert: z.number().nullish(),
       })
       .nullish(),
     groups: z.array(GroupSchema.extend({ number_of_alerts: z.number().nullish() })).nullish(),
@@ -176,7 +177,7 @@ export const CreateAlertArgsSchema = z
       .array(z.string())
       .default(["en"])
       .describe(
-        'Language codes from get_account\'s languages. The plan sets how many an alert can have. Defaults to ["en"]. On an advanced alert they apply only to monitored pages and review pages: filter mentions by language with lang: in query_string.'
+        'Language codes from get_account\'s languages. The plan sets how many an alert can have, which get_account returns as max_languages_per_alert when the API gives it. Defaults to ["en"]. On an advanced alert they apply only to monitored pages and review pages: filter mentions by language with lang: in query_string.'
       ),
     countries: z
       .array(z.string())
@@ -253,7 +254,7 @@ export const UpdateAlertArgsSchema = z
       .array(z.string())
       .optional()
       .describe(
-        "Language codes from get_account's languages. The plan sets how many an alert can have."
+        "Language codes from get_account's languages. The plan sets how many an alert can have, which get_account returns as max_languages_per_alert when the API gives it."
       ),
     countries: z
       .array(z.string())

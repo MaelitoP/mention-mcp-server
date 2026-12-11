@@ -98,7 +98,7 @@ Ask "Which Mention alerts do I have?". The assistant calls `list_alerts` to answ
 
 | Tool | Changes data | Description |
 |------|--------------|-------------|
-| `get_account` | No | Get the account's groups and its alert limit, and the language, source and country codes alerts accept |
+| `get_account` | No | Get the account's groups and plan limits, and the language, source and country codes alerts accept |
 | `list_alerts` | No | List alerts as compact records with a one-line query summary, and a cursor when more remain |
 | `get_alert` | No | Get an alert's query and settings, named as `update_alert`'s parameters, and the social pages it monitors |
 | `create_alert` | Yes | Create an alert from keywords or a Boolean query and return it as `get_alert` does |
@@ -122,7 +122,7 @@ The server also has one prompt, `weekly-brand-report`. It takes `alerts`, the na
 
 ## Plan limits
 
-`get_account` returns `max_alerts`, how many alerts the account's Mention plan allows. The plan also sets how many languages an alert can have. When the Mention API refuses a request with HTTP 403, for a plan limit or another reason, the tool returns `Access denied`, followed by the reason the API gives when there is one.
+`get_account` returns the limits of the account's Mention plan when the Mention API gives them: `max_alerts`, how many alerts the account can have, and `max_languages_per_alert`, how many languages an alert can have. A limit it leaves out is unknown, not unlimited. When the Mention API refuses a request with HTTP 403, for a plan limit or another reason, the tool returns `Access denied`, followed by the reason the API gives when there is one.
 
 ## Limitations
 
