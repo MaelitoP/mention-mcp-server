@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+- `get_account` no longer returns `advanced_query_access`, `statistics_access` and `search_access`: Mention API access comes with the highest plan, which includes advanced queries, statistics and search. The server instructions and the `query_string` description of `create_alert` no longer tell the model to check `advanced_query_access`
+- `search_mentions` no longer says that the API returned no mentions because the account's plan has no search access, and the descriptions of `sort`, `source`, `q` and `tag` no longer say they need search access
+
 ## [2.0.0] - 2026-12-09
 
 ### Migrating from 1.5.0
