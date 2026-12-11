@@ -98,7 +98,7 @@ Ask "Which Mention alerts do I have?". The assistant calls `list_alerts` to answ
 
 | Tool | Changes data | Description |
 |------|--------------|-------------|
-| `get_account` | No | Get the account's groups, what its plan includes and its alert limit, and the language, source and country codes alerts accept |
+| `get_account` | No | Get the account's groups and its alert limit, and the language, source and country codes alerts accept |
 | `list_alerts` | No | List alerts as compact records with a one-line query summary, and a cursor when more remain |
 | `get_alert` | No | Get an alert's query and settings, named as `update_alert`'s parameters, and the social pages it monitors |
 | `create_alert` | Yes | Create an alert from keywords or a Boolean query and return it as `get_alert` does |
@@ -116,20 +116,13 @@ The server also has one prompt, `weekly-brand-report`. It takes `alerts`, the na
 - Which Mention alerts do I have, and which ones are paused?
 - Show me the 10 latest negative mentions of my Acme alert.
 - How many mentions did my Acme alert get per day over the last 7 days, and what share was negative?
-- Which social posts about Acme had the highest reach in November? (needs search access, see below)
+- Which social posts about Acme had the highest reach in November?
 - Create an alert named "Acme launch" that tracks "Acme Rocket" in English and French news and blogs.
 - Add "jobs" to the excluded keywords of my Acme alert.
 
-## Plan requirements
+## Plan limits
 
-What the tools can do depends on the account's Mention plan. `get_account` reports it:
-
-- `advanced_query_access`: `create_alert` accepts `query_string`, an advanced Boolean query, only when it is `true`. Otherwise, create the alert from keywords.
-- `search_access`: `search_mentions` needs it for `sort`, `source`, `q` and `tag`, and so does the `weekly-brand-report` prompt, which sorts mentions by reach. Without it, the API returns no mentions and the result says why.
-- `statistics_access`: whether the plan includes statistics, which `get_alert_stats` reads.
-- `max_alerts`: how many alerts the plan allows.
-
-The plan also sets how many languages an alert can have, and whether `query_string` can use wildcards. When the plan does not allow a request, the tool returns the reason the Mention API gives, such as `Access denied: <reason>`.
+`get_account` returns `max_alerts`, how many alerts the account's Mention plan allows. The plan also sets how many languages an alert can have, and whether `query_string` can use wildcards. When the plan does not allow a request, the tool returns the reason the Mention API gives, such as `Access denied: <reason>`.
 
 ## Limitations
 

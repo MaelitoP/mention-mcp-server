@@ -82,26 +82,26 @@ describe("MentionAPIClient", () => {
         },
       ],
     });
-    const planReason = "Your plan has no statistics access";
+    const reason = "This token cannot access this alert";
 
     it.each([
       {
         label: "a 403 with an error field",
         status: 403,
-        body: { error: planReason },
-        error: new MentionApiError(`Access denied: ${planReason}`, { status: 403 }),
+        body: { error: reason },
+        error: new MentionApiError(`Access denied: ${reason}`, { status: 403 }),
       },
       {
         label: "a 403 with a message field",
         status: 403,
-        body: { code: 403, message: planReason },
-        error: new MentionApiError(`Access denied: ${planReason}`, { status: 403 }),
+        body: { code: 403, message: reason },
+        error: new MentionApiError(`Access denied: ${reason}`, { status: 403 }),
       },
       {
         label: "a 403 whose body is a JSON string",
         status: 403,
-        body: planReason,
-        error: new MentionApiError(`Access denied: ${planReason}`, { status: 403 }),
+        body: reason,
+        error: new MentionApiError(`Access denied: ${reason}`, { status: 403 }),
       },
       {
         label: "a 403 whose body is an empty JSON string",
@@ -196,8 +196,8 @@ describe("MentionAPIClient", () => {
       {
         label: "a 500 whose body is a JSON string",
         status: 500,
-        body: planReason,
-        error: new MentionApiError(`Mention API Error (HTTP 500): ${planReason}`, { status: 500 }),
+        body: reason,
+        error: new MentionApiError(`Mention API Error (HTTP 500): ${reason}`, { status: 500 }),
       },
       {
         label: "a 500 without a known reason",
@@ -399,9 +399,9 @@ describe("MentionAPIClient", () => {
       expect(mockFetch).toHaveBeenCalledTimes(2);
     });
 
-    it("should return the id when groups is null and advanced_query_access is missing", async () => {
+    it("should return the id when the rest of the account is missing or null", async () => {
       mockFetch.mockResolvedValue(
-        Response.json({ account: { id: "test-account-id", subscription: {}, groups: null } })
+        Response.json({ account: { id: "test-account-id", subscription: null, groups: null } })
       );
 
       expect(await client.getAccountId()).toBe("test-account-id");

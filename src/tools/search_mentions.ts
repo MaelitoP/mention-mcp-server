@@ -142,11 +142,6 @@ export function registerSearchMentionsTool(server: McpServer, apiClient: Mention
         }
       }
 
-      if (data.search_access_denied) {
-        notes.push(
-          "The Mention API returned no mentions because the account's plan has no search access, which sort, source, q and tag need."
-        );
-      }
       const withoutText = mentions.filter((mention) => !mention.title && !mention.description);
       if (withoutText.length > 0) {
         const sources = new Set(withoutText.flatMap((mention) => mention.source_type || []));

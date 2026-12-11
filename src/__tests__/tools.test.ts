@@ -335,9 +335,7 @@ describe("MCP server", () => {
         const languages = ["en", "fr", "de", "es", "it", "pt"];
         const realClient = await connectWithFetch(async (url) =>
           String(url).endsWith("/accounts/me")
-            ? Response.json({
-                account: { id: "test-account", subscription: { advanced_query_access: true } },
-              })
+            ? Response.json({ account: { id: "test-account" } })
             : Response.json(
                 {
                   form: {
@@ -418,7 +416,7 @@ describe("MCP server", () => {
       mockApiClient.makeRequest.mockImplementation(async (endpoint) => responses[endpoint]);
     }
 
-    it("should return the groups, plan and visible codes as compact JSON", async () => {
+    it("should return the groups, alert limit and visible codes as compact JSON", async () => {
       mockResponses({
         "/accounts/me": {
           account: {
@@ -427,7 +425,7 @@ describe("MCP server", () => {
             subscription: {
               advanced_query_access: true,
               statistics_access: true,
-              search_access: false,
+              search_access: true,
               max_alerts: 20,
               plan_name: "Example plan",
             },
@@ -464,9 +462,6 @@ describe("MCP server", () => {
               { id: "1000002", name: "Example Agency", alert_count: 0 },
               { id: "1000003", name: "Example Shop" },
             ],
-            advanced_query_access: true,
-            statistics_access: true,
-            search_access: false,
             max_alerts: 20,
             languages: { en: "English", fr: "French" },
             sources: { web: "Web", twitter: "X (Twitter)" },
@@ -482,9 +477,6 @@ describe("MCP server", () => {
           account: {
             id: "account-1",
             subscription: {
-              advanced_query_access: false,
-              statistics_access: null,
-              search_access: null,
               max_alerts: null,
             },
             groups: [],
@@ -499,27 +491,22 @@ describe("MCP server", () => {
 
       const result = await callTool("get_account", {});
 
-      expect(result).toEqual(
-        textResult(JSON.stringify({ account_id: "account-1", advanced_query_access: false }))
-      );
+      expect(result).toEqual(textResult(JSON.stringify({ account_id: "account-1" })));
     });
-
-    const account = { account: { id: "account-1", subscription: { advanced_query_access: true } } };
 
     it.each([
       {
         name: "the account",
         responses: {
-          "/accounts/me": { account: { id: "account-1", subscription: {} } },
+          "/accounts/me": { account: { id: 1, subscription: {} } },
           "/app/data": {},
         },
-        error:
-          "The Mention API returned an unexpected account (account.subscription.advanced_query_access)",
+        error: "The Mention API returned an unexpected account (account.id)",
       },
       {
         name: "the languages, countries and sources",
         responses: {
-          "/accounts/me": account,
+          "/accounts/me": { account: { id: "account-1", subscription: {} } },
           "/app/data": { alert_sources: { web: { name: "Web" } } },
         },
         error:
@@ -755,9 +742,7 @@ describe("MCP server", () => {
               statusText,
               headers: { "Content-Type": "text/html; charset=UTF-8" },
             })
-          : Response.json({
-              account: { id: "test-account", subscription: { advanced_query_access: true } },
-            })
+          : Response.json({ account: { id: "test-account" } })
       );
 
       const result = await realClient.callTool({ name: "list_alerts", arguments: args });
@@ -1408,25 +1393,6 @@ describe("MCP server", () => {
           country: "US",
         },
       ]);
-    });
-
-    it("should say when the plan has no search access", async () => {
-      mockApiClient.makeRequest.mockResolvedValue({ mentions: [], search_access_denied: true });
-
-      const result = await callTool("search_mentions", {
-        alert_id: "alert-1",
-        sort: "direct_reach",
-      });
-
-      expect(result).toEqual({
-        content: [
-          {
-            type: "text",
-            text: "The Mention API returned no mentions because the account's plan has no search access, which sort, source, q and tag need.",
-          },
-          { type: "text", text: JSON.stringify({ mentions: [] }) },
-        ],
-      });
     });
 
     it.each([

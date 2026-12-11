@@ -15,9 +15,6 @@ export const AccountDetailsResponseSchema = z.object({
   account: z.object({
     id: z.string(),
     subscription: z.object({
-      advanced_query_access: z.boolean(),
-      statistics_access: z.boolean().nullish(),
-      search_access: z.boolean().nullish(),
       max_alerts: z.number().nullish(),
     }),
     groups: z.array(GroupSchema.extend({ number_of_alerts: z.number().nullish() })).nullish(),
@@ -171,7 +168,7 @@ export const CreateAlertArgsSchema = z
       .min(1)
       .optional()
       .describe(
-        "Advanced alert: a Boolean query in the syntax the tool description gives. Needs advanced_query_access to be true in get_account. Required unless included_keywords is passed, and cannot be combined with included_keywords, required_keywords, excluded_keywords or monitored_website."
+        "Advanced alert: a Boolean query in the syntax the tool description gives. Required unless included_keywords is passed, and cannot be combined with included_keywords, required_keywords, excluded_keywords or monitored_website."
       ),
     languages: z
       .array(z.string())
@@ -357,9 +354,7 @@ export const SearchMentionsArgsSchema = z
     source: z
       .string()
       .optional()
-      .describe(
-        "Only mentions from this source, e.g. 'twitter', 'news' or 'web'. Needs search access."
-      ),
+      .describe("Only mentions from this source, e.g. 'twitter', 'news' or 'web'."),
     countries: z
       .array(z.string().length(2))
       .optional()
@@ -387,14 +382,14 @@ export const SearchMentionsArgsSchema = z
       .min(1)
       .optional()
       .describe(
-        "Search query, e.g. 'tone:(neutral OR positive) language:en' or 'published_at:[2026-11-01 TO 2026-11-30]'. Needs search access. Cannot be combined with unread or tone."
+        "Search query, e.g. 'tone:(neutral OR positive) language:en' or 'published_at:[2026-11-01 TO 2026-11-30]'. Cannot be combined with unread or tone."
       ),
     tag: z
       .string()
       .min(1)
       .optional()
       .describe(
-        "Only mentions with this tag, by the name listed in a mention's tags. Needs search access. Cannot be combined with unread or tone."
+        "Only mentions with this tag, by the name listed in a mention's tags. Cannot be combined with unread or tone."
       ),
     sort: z
       .enum([
@@ -406,7 +401,7 @@ export const SearchMentionsArgsSchema = z
       ])
       .optional()
       .describe(
-        "Order of the mentions. published_at, the default, lists the newest first; the others list the highest first and page through the first 1000 mentions only. Needs search access."
+        "Order of the mentions. published_at, the default, lists the newest first; the others list the highest first and page through the first 1000 mentions only."
       ),
     limit: z.number().int().min(1).max(100).default(20).describe("Mentions per page, 1-100"),
     next_page: z
@@ -472,7 +467,6 @@ export const MentionsResponseSchema = z.object({
       children: z.object({ total: NumberOrInfinitySchema }).nullish(),
     })
   ),
-  search_access_denied: z.boolean().nullish(),
   _links: z.object({ more: z.object({ href: z.string() }).nullish() }).nullish(),
 });
 
