@@ -2,7 +2,7 @@ import { Client, InMemoryTransport, ProtocolErrorCode } from "@modelcontextproto
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { afterEach, beforeEach, describe, expect, it, type Mock, onTestFinished, vi } from "vitest";
 import { MentionAPIClient } from "../api-client.js";
-import { logWarn } from "../logger.js";
+import { logError, logWarn } from "../logger.js";
 import { createServer } from "../server.js";
 import { CreateAlertArgsSchema, UpdateAlertArgsSchema } from "../types.js";
 
@@ -29,7 +29,6 @@ async function connectWithFetch(fetchImpl: typeof fetch) {
     {
       apiKey: "test-api-key",
       apiBaseUrl: "https://api.test.com",
-      logLevel: "info",
       requestTimeout: 5000,
       readOnly: false,
     },
@@ -374,9 +373,11 @@ describe("MCP server", () => {
       {
         name: "an alert list without an alerts array",
         tool: "list_alerts",
-        args: {},
+        args: { limit: 10 },
         response: { alert },
         error: "The Mention API returned an unexpected alert list (alerts)",
+        what: "alert list",
+        endpoint: "/accounts/test-account/alerts?limit=10",
       },
       {
         name: "the alert of get_alert",
@@ -384,6 +385,8 @@ describe("MCP server", () => {
         args: { alert_id: alert.id },
         response: { alert: { ...alert, name: null } },
         error: "The Mention API returned an unexpected alert (alert.name)",
+        what: "alert",
+        endpoint: "/accounts/test-account/alerts/2000001",
       },
       {
         name: "an empty response to update_alert",
@@ -391,6 +394,8 @@ describe("MCP server", () => {
         args: { alert_id: alert.id, name: "B" },
         response: null,
         error: "The Mention API returned an unexpected alert",
+        what: "alert",
+        endpoint: "/accounts/test-account/alerts/2000001",
       },
       {
         name: "one malformed mention of search_mentions",
@@ -398,15 +403,32 @@ describe("MCP server", () => {
         args: { alert_id: alert.id },
         response: { mentions: [{ id: "m1" }, { id: 2 }] },
         error: "The Mention API returned an unexpected mention list (mentions.1.id)",
+        what: "mention list",
+        endpoint: "/accounts/test-account/alerts/2000001/mentions?limit=20",
+      },
+      {
+        name: "the app data of get_account",
+        tool: "get_account",
+        args: {},
+        response: { account: { id: "test-account" }, alert_sources: { web: { name: "Web" } } },
+        error:
+          "The Mention API returned an unexpected list of languages, sources and countries (alert_sources.web.hidden)",
+        what: "list of languages, sources and countries",
+        endpoint: "/app/data",
       },
     ])(
-      "should report $name as an unexpected API response",
-      async ({ tool, args, response, error }) => {
+      "should report $name as an unexpected API response and log its endpoint",
+      async ({ tool, args, response, error, what, endpoint }) => {
         mockApiClient.makeRequest.mockResolvedValue(response);
 
         const result = await callTool(tool, args);
 
         expect(result).toEqual(errorResult(error));
+        expect(logError).toHaveBeenCalledExactlyOnceWith(
+          "Unexpected Mention API response",
+          expect.any(Array),
+          { what, endpoint }
+        );
       }
     );
 

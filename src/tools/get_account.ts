@@ -24,16 +24,20 @@ export function registerGetAccountTool(server: McpServer, apiClient: MentionAPIC
     },
     async (ctx) => {
       const { signal } = ctx.mcpReq;
+      const accountEndpoint = "/accounts/me";
+      const appDataEndpoint = "/app/data";
       const [rawAccount, rawAppData] = await Promise.all([
-        apiClient.makeRequest("/accounts/me", { signal }),
-        apiClient.makeRequest("/app/data", { signal }),
+        apiClient.makeRequest(accountEndpoint, { signal }),
+        apiClient.makeRequest(appDataEndpoint, { signal }),
       ]);
-      const { account } = parseResponse(AccountDetailsResponseSchema, rawAccount, "account");
-      const appData = parseResponse(
-        AppDataResponseSchema,
-        rawAppData,
-        "list of languages, sources and countries"
-      );
+      const { account } = parseResponse(AccountDetailsResponseSchema, rawAccount, {
+        what: "account",
+        endpoint: accountEndpoint,
+      });
+      const appData = parseResponse(AppDataResponseSchema, rawAppData, {
+        what: "list of languages, sources and countries",
+        endpoint: appDataEndpoint,
+      });
       apiClient.cacheAccountId(account.id);
 
       const languageEntries = Object.entries(appData.alert_languages ?? {}).map(

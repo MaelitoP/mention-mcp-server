@@ -113,7 +113,7 @@ export function registerListAlertsTool(server: McpServer, apiClient: MentionAPIC
       const data = parseResponse(
         AlertsResponseSchema,
         await fetchAlerts(apiClient, endpoint, { cursor, signal: ctx.mcpReq.signal }),
-        "alert list"
+        { what: "alert list", endpoint }
       );
 
       const { alerts, leftOut } = parseAlerts(data.alerts);

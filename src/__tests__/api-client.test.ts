@@ -20,7 +20,6 @@ describe("MentionAPIClient", () => {
     config = {
       apiKey: "test-api-key",
       apiBaseUrl: "https://api.test.com",
-      logLevel: "info",
       requestTimeout: 5000,
       readOnly: false,
     };
@@ -424,9 +423,11 @@ describe("MentionAPIClient", () => {
   describe("parseResponse", () => {
     const ItemsSchema = z.object({ items: z.array(z.object({ id: z.string() })) });
 
-    it("should name the first unexpected field and log every issue", () => {
+    const context = { what: "item list", endpoint: "/items?limit=2" };
+
+    it("should name the first unexpected field and log every issue with the endpoint", () => {
       expect(() =>
-        parseResponse(ItemsSchema, { items: [{ id: "a" }, { id: 1 }, {}] }, "item list")
+        parseResponse(ItemsSchema, { items: [{ id: "a" }, { id: 1 }, {}] }, context)
       ).toThrow(
         new MentionApiError("The Mention API returned an unexpected item list (items.1.id)", {
           cause: expect.any(z.ZodError),
@@ -438,12 +439,12 @@ describe("MentionAPIClient", () => {
           expect.objectContaining({ path: ["items", 1, "id"] }),
           expect.objectContaining({ path: ["items", 2, "id"] }),
         ],
-        { what: "item list" }
+        { what: "item list", endpoint: "/items?limit=2" }
       );
     });
 
     it("should name no field when the whole response is unexpected", () => {
-      expect(() => parseResponse(ItemsSchema, null, "item list")).toThrow(
+      expect(() => parseResponse(ItemsSchema, null, context)).toThrow(
         new MentionApiError("The Mention API returned an unexpected item list")
       );
     });
@@ -527,7 +528,7 @@ describe("MentionAPIClient", () => {
         expect(logError).toHaveBeenCalledExactlyOnceWith(
           "Unexpected Mention API response",
           expect.any(Array),
-          { what: "account" }
+          { what: "account", endpoint: "/accounts/me" }
         );
         expect(await client.getAccountId()).toBe("test-account");
         expect(mockFetch).toHaveBeenCalledTimes(2);

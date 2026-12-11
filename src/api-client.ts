@@ -30,12 +30,16 @@ export class MentionApiError extends Error {
   }
 }
 
-export function parseResponse<T>(schema: ZodType<T>, data: unknown, what: string): T {
+export function parseResponse<T>(
+  schema: ZodType<T>,
+  data: unknown,
+  { what, endpoint }: { what: string; endpoint: string }
+): T {
   const result = schema.safeParse(data);
   if (result.success) {
     return result.data;
   }
-  logError("Unexpected Mention API response", result.error.issues, { what });
+  logError("Unexpected Mention API response", result.error.issues, { what, endpoint });
   const path = result.error.issues[0]?.path.map(String).join(".");
   throw new MentionApiError(
     `The Mention API returned an unexpected ${what}${path ? ` (${path})` : ""}`,
@@ -268,8 +272,12 @@ export class MentionAPIClient {
   }
 
   private async fetchAccountId(): Promise<string> {
-    const rawData = await this.makeRequest("/accounts/me");
-    const { account } = parseResponse(AccountResponseSchema, rawData, "account");
+    const endpoint = "/accounts/me";
+    const rawData = await this.makeRequest(endpoint);
+    const { account } = parseResponse(AccountResponseSchema, rawData, {
+      what: "account",
+      endpoint,
+    });
 
     this.cacheAccountId(account.id);
 

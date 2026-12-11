@@ -53,14 +53,15 @@ export function registerUpdateAlertTool(server: McpServer, apiClient: MentionAPI
         };
       }
 
+      const endpoint = apiPath`/accounts/${accountId}/alerts/${alert_id}`;
       const data = parseResponse(
         AlertResponseSchema,
-        await apiClient.makeRequest(apiPath`/accounts/${accountId}/alerts/${alert_id}`, {
+        await apiClient.makeRequest(endpoint, {
           method: "PUT",
           body: JSON.stringify(requestBody),
           signal: ctx.mcpReq.signal,
         }),
-        "alert"
+        { what: "alert", endpoint }
       );
 
       logInfo("Alert updated", { accountId, alertId: alert_id });

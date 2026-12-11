@@ -51,9 +51,10 @@ export function registerCreateAlertTool(server: McpServer, apiClient: MentionAPI
               monitored_website,
             };
 
+      const endpoint = apiPath`/accounts/${accountId}/alerts`;
       let response: unknown;
       try {
-        response = await apiClient.makeRequest(apiPath`/accounts/${accountId}/alerts`, {
+        response = await apiClient.makeRequest(endpoint, {
           method: "POST",
           body: JSON.stringify({ ...requestData, query }),
           signal: ctx.mcpReq.signal,
@@ -68,7 +69,7 @@ export function registerCreateAlertTool(server: McpServer, apiClient: MentionAPI
 
       let alert: Alert;
       try {
-        alert = parseResponse(AlertResponseSchema, response, "alert").alert;
+        alert = parseResponse(AlertResponseSchema, response, { what: "alert", endpoint }).alert;
       } catch (error) {
         if (!(error instanceof MentionApiError)) {
           throw error;
