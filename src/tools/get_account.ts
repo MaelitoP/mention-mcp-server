@@ -19,7 +19,7 @@ export function registerGetAccountTool(server: McpServer, apiClient: MentionAPIC
     {
       title: "Get Account",
       description:
-        "Get the account's ID, groups, alert limit and the codes that alerts accept: account_id; groups, each with id, name and alert_count; max_alerts, the plan's alert limit; languages and sources, each code mapped to its name; countries, the country codes. A field that is missing or empty is left out.",
+        "Get the account's ID, groups, plan limits and the codes that alerts accept: account_id; groups, each with id, name and alert_count; max_alerts, the plan's alert limit; max_languages_per_alert, how many languages an alert can have; languages and sources, each code mapped to its name; countries, the country codes. A field that is missing or empty is left out; a limit left out is unknown, not unlimited.",
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async () => {
@@ -54,6 +54,7 @@ export function registerGetAccountTool(server: McpServer, apiClient: MentionAPIC
             }))
           : undefined,
         max_alerts: account.subscription?.max_alerts ?? undefined,
+        max_languages_per_alert: account.subscription?.max_languages_per_alert ?? undefined,
         languages: languageEntries.length ? Object.fromEntries(languageEntries) : undefined,
         sources: sourceEntries.length ? Object.fromEntries(sourceEntries) : undefined,
         countries: countries.length ? countries : undefined,
