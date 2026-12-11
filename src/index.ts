@@ -35,6 +35,10 @@ function main() {
     serveStdio(() => createServer(apiClient, version, { readOnly: config.readOnly }), {
       onerror: (error) => logError("MCP server error", error),
     });
+    // The shared account lookup, and connection attempts that fetch keeps after an abort, would hold the process.
+    process.stdin.once("close", () => {
+      process.stdout.write("", () => process.exit(0));
+    });
   } catch (error) {
     logError("Failed to start MCP server", error);
     process.exit(1);

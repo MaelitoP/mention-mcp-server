@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { createServer, type ServerResponse } from "node:http";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
@@ -47,20 +47,12 @@ describe("stdio entry point", () => {
     }
   );
 
-  it("should finish a tool call still running when stdin closes, then exit without answering it", async () => {
-    const requestedPaths: string[] = [];
-    let holdAccountResponse: (response: ServerResponse) => void = () => {};
-    const heldAccountResponse = new Promise<ServerResponse>((resolve) => {
-      holdAccountResponse = resolve;
+  it("should exit with status 0 without waiting for a pending Mention API request or answering its tool call when stdin closes", async () => {
+    let reportRequest: () => void = () => {};
+    const requestReceived = new Promise<void>((resolve) => {
+      reportRequest = resolve;
     });
-    const mentionApi = createServer((request, response) => {
-      requestedPaths.push(request.url ?? "");
-      if (request.url === "/accounts/me") {
-        holdAccountResponse(response);
-      } else {
-        response.end(JSON.stringify({ alerts: [] }));
-      }
-    });
+    const mentionApi = createServer(() => reportRequest());
     mentionApi.listen(0, "127.0.0.1");
     await once(mentionApi, "listening");
     onTestFinished(() => {
@@ -74,6 +66,7 @@ describe("stdio entry point", () => {
         MENTION_API_BASE_URL: `http://127.0.0.1:${(mentionApi.address() as AddressInfo).port}`,
         MENTION_READ_ONLY: "true",
         MCP_LOG_LEVEL: "error",
+        MCP_REQUEST_TIMEOUT: "600000",
       },
       stdio: ["pipe", "pipe", "inherit"],
     });
@@ -107,13 +100,10 @@ describe("stdio entry point", () => {
     ]) {
       serverProcess.stdin.write(`${JSON.stringify(message)}\n`);
     }
-    const accountResponse = await heldAccountResponse;
+    await requestReceived;
     serverProcess.stdin.end();
-    await once(serverProcess.stdin, "finish");
-    accountResponse.end(JSON.stringify({ account: { id: "acc-1" } }));
 
     expect(await closed).toEqual([0, null]);
-    expect(requestedPaths).toEqual(["/accounts/me", "/accounts/acc-1/alerts"]);
     const answeredIds = stdout
       .split("\n")
       .filter((line) => line !== "")

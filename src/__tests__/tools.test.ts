@@ -38,6 +38,8 @@ async function connectWithFetch(fetchImpl: typeof fetch) {
   return client;
 }
 
+const anySignal = expect.any(AbortSignal);
+
 function textResult(text: string) {
   return { content: [{ type: "text", text }] };
 }
@@ -411,6 +413,113 @@ describe("MCP server", () => {
     });
   });
 
+  describe("cancellation", () => {
+    function requestSignalOf(init: RequestInit | undefined) {
+      if (!init?.signal) {
+        throw new Error("fetch was called without a signal");
+      }
+      return init.signal;
+    }
+
+    function rejectWhenAborted(requestSignal: AbortSignal) {
+      return new Promise<never>((_resolve, reject) => {
+        if (requestSignal.aborted) {
+          reject(requestSignal.reason);
+        }
+        requestSignal.addEventListener("abort", () => reject(requestSignal.reason));
+      });
+    }
+
+    it.each([
+      {
+        event: "the client cancels the call",
+        stop: (call: AbortController, _client: Client) => call.abort("stopped by the user"),
+        error: "stopped by the user",
+        reason: "stopped by the user",
+      },
+      {
+        event: "the connection closes",
+        stop: (_call: AbortController, client: Client) => client.close(),
+        error: "Connection closed",
+        reason: expect.objectContaining({ message: "Connection closed" }),
+      },
+    ])(
+      "should abort the pending Mention API request when $event",
+      async ({ stop, error, reason }) => {
+        let reportRequestSignal: (requestSignal: AbortSignal) => void = () => {};
+        const requestSignalReceived = new Promise<AbortSignal>((resolve) => {
+          reportRequestSignal = resolve;
+        });
+        const realClient = await connectWithFetch(async (url, init) => {
+          if (String(url).endsWith("/accounts/me")) {
+            return Response.json({ account: { id: "test-account" } });
+          }
+          const requestSignal = requestSignalOf(init);
+          reportRequestSignal(requestSignal);
+          return rejectWhenAborted(requestSignal);
+        });
+        const call = new AbortController();
+
+        const result = realClient.callTool(
+          { name: "update_alert", arguments: { alert_id: "2000001", name: "B" } },
+          { signal: call.signal }
+        );
+        const requestAborted = rejectWhenAborted(await requestSignalReceived);
+        await stop(call, realClient);
+
+        await expect(result).rejects.toThrow(error);
+        await expect(requestAborted).rejects.toEqual(reason);
+      }
+    );
+
+    it("should keep the shared account lookup running for the other calls when one is cancelled", async () => {
+      const sentRequests: string[] = [];
+      let releaseAccount: () => void = () => {};
+      const accountReleased = new Promise<void>((resolve) => {
+        releaseAccount = resolve;
+      });
+      let accountRequested: () => void = () => {};
+      const accountRequestSent = new Promise<void>((resolve) => {
+        accountRequested = resolve;
+      });
+      const realClient = await connectWithFetch(async (url, init) => {
+        const requestSignal = requestSignalOf(init);
+        requestSignal.throwIfAborted();
+        sentRequests.push(String(url));
+        if (String(url).endsWith("/accounts/me")) {
+          accountRequested();
+          await Promise.race([accountReleased, rejectWhenAborted(requestSignal)]);
+          return Response.json({ account: { id: "test-account" } });
+        }
+        return Response.json({
+          alert: { id: "2", name: "A", query: { type: "basic", included_keywords: ["A"] } },
+        });
+      });
+      const call = new AbortController();
+
+      const cancelled = realClient.callTool(
+        { name: "get_alert", arguments: { alert_id: "1" } },
+        { signal: call.signal }
+      );
+      await accountRequestSent;
+      const other = realClient.callTool({ name: "get_alert", arguments: { alert_id: "2" } });
+      call.abort("stopped by the user");
+      await expect(cancelled).rejects.toThrow("stopped by the user");
+      await realClient.ping();
+      releaseAccount();
+
+      expect(await other).toEqual(
+        textResult(
+          JSON.stringify({ id: "2", name: "A", query_type: "basic", included_keywords: ["A"] })
+        )
+      );
+      expect(sentRequests).toEqual([
+        "https://api.test.com/accounts/me",
+        "https://api.test.com/accounts/test-account/alerts/2",
+      ]);
+    });
+  });
+
   describe("get_account", () => {
     function mockResponses(responses: Record<string, unknown>) {
       mockApiClient.makeRequest.mockImplementation(async (endpoint) => responses[endpoint]);
@@ -488,6 +597,10 @@ describe("MCP server", () => {
           })
         )
       );
+      expect(mockApiClient.makeRequest.mock.calls).toEqual([
+        ["/accounts/me", { signal: anySignal }],
+        ["/app/data", { signal: anySignal }],
+      ]);
     });
 
     it.each([
@@ -690,7 +803,8 @@ describe("MCP server", () => {
       const result = await callTool("list_alerts", { limit: 2, cursor: "page1" });
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
-        "/accounts/test-account/alerts?limit=2&cursor=page1"
+        "/accounts/test-account/alerts?limit=2&cursor=page1",
+        { signal: anySignal }
       );
       expect(result).toEqual(
         textResult(
@@ -727,7 +841,9 @@ describe("MCP server", () => {
 
       const result = await callTool("list_alerts", {});
 
-      expect(mockApiClient.makeRequest).toHaveBeenCalledWith("/accounts/test-account/alerts");
+      expect(mockApiClient.makeRequest).toHaveBeenCalledWith("/accounts/test-account/alerts", {
+        signal: anySignal,
+      });
       expect(result).toEqual(textResult(JSON.stringify({ alerts: [] })));
     });
 
@@ -933,7 +1049,8 @@ describe("MCP server", () => {
         const result = await callTool("get_alert", { alert_id: alert.id });
 
         expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
-          `/accounts/test-account/alerts/${alert.id}`
+          `/accounts/test-account/alerts/${alert.id}`,
+          { signal: anySignal }
         );
         expect(result).toEqual(textResult(JSON.stringify(expected)));
       }
@@ -1086,6 +1203,7 @@ describe("MCP server", () => {
         expect(mockApiClient.makeRequest).toHaveBeenCalledWith("/accounts/test-account/alerts", {
           method: "POST",
           body: JSON.stringify({ group_id: "group-1", name: "Example Corp", ...body }),
+          signal: anySignal,
         });
         expect(result).toEqual(textResult(JSON.stringify(expected)));
       }
@@ -1184,7 +1302,11 @@ describe("MCP server", () => {
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
         "/accounts/test-account/alerts/alert-123",
-        { method: "PUT", body: JSON.stringify({ query: { type, [field]: value } }) }
+        {
+          method: "PUT",
+          body: JSON.stringify({ query: { type, [field]: value } }),
+          signal: anySignal,
+        }
       );
     });
 
@@ -1196,7 +1318,7 @@ describe("MCP server", () => {
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
         `/accounts/test-account/alerts/${basicAlert.id}`,
-        { method: "PUT", body: JSON.stringify(update) }
+        { method: "PUT", body: JSON.stringify(update), signal: anySignal }
       );
       expect(result).toEqual(textResult(JSON.stringify({ ...basicAlertSettings, ...update })));
     });
@@ -1208,7 +1330,7 @@ describe("MCP server", () => {
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
         `/accounts/test-account/alerts/${basicAlert.id}`,
-        { method: "PUT", body: JSON.stringify({ name: "Renamed" }) }
+        { method: "PUT", body: JSON.stringify({ name: "Renamed" }), signal: anySignal }
       );
     });
 
@@ -1572,7 +1694,8 @@ describe("MCP server", () => {
       await callTool("search_mentions", { alert_id: "alert-1", ...args });
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
-        `/accounts/test-account/alerts/alert-1/mentions?${new URLSearchParams(query)}`
+        `/accounts/test-account/alerts/alert-1/mentions?${new URLSearchParams(query)}`,
+        { signal: anySignal }
       );
     });
 
@@ -1591,7 +1714,8 @@ describe("MCP server", () => {
           before_date: "2026-11-25T12:00:00.000Z",
           not_before_date: "2026-11-01T00:00:00.000Z",
           limit: "20",
-        })}`
+        })}`,
+        { signal: anySignal }
       );
     });
 
@@ -1767,7 +1891,8 @@ describe("MCP server", () => {
       const result = await callTool("get_alert_stats", { alerts: ["alert-123"], ...range });
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
-        `/accounts/test-account/stats?alerts%5B%5D=alert-123&${rangeQuery}`
+        `/accounts/test-account/stats?alerts%5B%5D=alert-123&${rangeQuery}`,
+        { signal: anySignal }
       );
       expect(result).toEqual(textResult(JSON.stringify(mockResponse)));
     });
@@ -1795,7 +1920,8 @@ describe("MCP server", () => {
       });
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
-        `/accounts/test-account/stats?alerts%5B%5D=alert-456&alerts%5B%5D=alert-789&${rangeQuery}&timezone=Europe%2FBerlin&week_day_stats=true&influencers=true&tones%5B%5D=-1&tones%5B%5D=0&tones%5B%5D=1&languages%5B%5D=en&languages%5B%5D=fr&sources%5B%5D=twitter&sources%5B%5D=web&countries%5B%5D=US&countries%5B%5D=FR&country_stats=15`
+        `/accounts/test-account/stats?alerts%5B%5D=alert-456&alerts%5B%5D=alert-789&${rangeQuery}&timezone=Europe%2FBerlin&week_day_stats=true&influencers=true&tones%5B%5D=-1&tones%5B%5D=0&tones%5B%5D=1&languages%5B%5D=en&languages%5B%5D=fr&sources%5B%5D=twitter&sources%5B%5D=web&countries%5B%5D=US&countries%5B%5D=FR&country_stats=15`,
+        { signal: anySignal }
       );
       expect(result).toEqual(textResult(JSON.stringify(mockResponse)));
     });
@@ -1815,7 +1941,8 @@ describe("MCP server", () => {
       await callTool("get_alert_stats", { alerts: ["alert-123"], ...range, ...extra });
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
-        `/accounts/test-account/stats?alerts%5B%5D=alert-123&${rangeQuery}&${suffix}`
+        `/accounts/test-account/stats?alerts%5B%5D=alert-123&${rangeQuery}&${suffix}`,
+        { signal: anySignal }
       );
     });
 
@@ -1835,7 +1962,8 @@ describe("MCP server", () => {
       });
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
-        `/accounts/test-account/stats?alerts%5B%5D=alert-123&${new URLSearchParams({ from, to, interval: "P1D" })}`
+        `/accounts/test-account/stats?alerts%5B%5D=alert-123&${new URLSearchParams({ from, to, interval: "P1D" })}`,
+        { signal: anySignal }
       );
     });
 
@@ -1946,7 +2074,8 @@ describe("MCP server", () => {
           ["to", `${to}T23:59:59.0`],
           ["interval", "P1D"],
           ...extraQuery,
-        ])}`
+        ])}`,
+        { signal: anySignal }
       );
     });
 
@@ -2224,7 +2353,7 @@ describe("MCP server", () => {
 
         expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
           `/accounts/test-account/alerts/alert-123/${action}`,
-          { method: "POST" }
+          { method: "POST", signal: anySignal }
         );
         expect(result).toEqual(textResult(text));
       }

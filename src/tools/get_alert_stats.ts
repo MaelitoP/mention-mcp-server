@@ -91,7 +91,7 @@ export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionA
       inputSchema: GetAlertStatsArgsSchema,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async (args) => {
+    async (args, ctx) => {
       const timezone = args.timezone ?? "UTC";
       const today = todayIn(timezone);
       if (args.to !== undefined && args.to.slice(0, 10) > today) {
@@ -155,7 +155,7 @@ export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionA
       const path = apiPath`/accounts/${accountId}/stats`;
       const endpoint = `${path}?${searchParams}`;
 
-      const response = await apiClient.makeRequest(endpoint);
+      const response = await apiClient.makeRequest(endpoint, { signal: ctx.mcpReq.signal });
       const data = rangeEnd === undefined ? response : withoutRangeEndBucket(response, rangeEnd);
 
       logInfo("Alert statistics fetched successfully", {

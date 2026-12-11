@@ -22,10 +22,11 @@ export function registerGetAccountTool(server: McpServer, apiClient: MentionAPIC
         "Get the account's ID, groups, plan limits and the codes that alerts accept: account_id; groups, each with id, name and alert_count; max_alerts, the plan's alert limit; max_languages_per_alert, how many languages an alert can have; languages and sources, each code mapped to its name; countries, the country codes. A field that is missing or empty is left out; a limit left out is unknown, not unlimited.",
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async () => {
+    async (ctx) => {
+      const { signal } = ctx.mcpReq;
       const [rawAccount, rawAppData] = await Promise.all([
-        apiClient.makeRequest("/accounts/me"),
-        apiClient.makeRequest("/app/data"),
+        apiClient.makeRequest("/accounts/me", { signal }),
+        apiClient.makeRequest("/app/data", { signal }),
       ]);
       const { account } = parseResponse(AccountDetailsResponseSchema, rawAccount, "account");
       const appData = parseResponse(

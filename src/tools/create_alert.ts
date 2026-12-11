@@ -27,14 +27,17 @@ export function registerCreateAlertTool(server: McpServer, apiClient: MentionAPI
         openWorldHint: true,
       },
     },
-    async ({
-      included_keywords,
-      required_keywords,
-      excluded_keywords,
-      monitored_website,
-      query_string,
-      ...requestData
-    }) => {
+    async (
+      {
+        included_keywords,
+        required_keywords,
+        excluded_keywords,
+        monitored_website,
+        query_string,
+        ...requestData
+      },
+      ctx
+    ) => {
       const accountId = await apiClient.getAccountId();
 
       const query =
@@ -53,6 +56,7 @@ export function registerCreateAlertTool(server: McpServer, apiClient: MentionAPI
         response = await apiClient.makeRequest(apiPath`/accounts/${accountId}/alerts`, {
           method: "POST",
           body: JSON.stringify({ ...requestData, query }),
+          signal: ctx.mcpReq.signal,
         });
       } catch (error) {
         // A 2xx status here means the API accepted the request but its body is not JSON.
