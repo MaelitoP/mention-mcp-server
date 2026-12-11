@@ -14,14 +14,12 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 function getPackageVersion(): string {
-  try {
-    const packageJsonPath = join(__dirname, "..", "package.json");
-    const packageJson = JSON.parse(readFileSync(packageJsonPath, "utf8"));
-    return packageJson.version || "1.0.0";
-  } catch (error) {
-    logError("Failed to read package.json version", error);
-    return "1.0.0";
+  const packageJsonPath = join(__dirname, "..", "package.json");
+  const { version }: { version?: unknown } = JSON.parse(readFileSync(packageJsonPath, "utf8"));
+  if (typeof version !== "string" || version === "") {
+    throw new Error(`${packageJsonPath} has no version string`);
   }
+  return version;
 }
 
 function main() {

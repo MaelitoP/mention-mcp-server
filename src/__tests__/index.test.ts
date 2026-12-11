@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { describe, expect, it, onTestFinished } from "vitest";
+import packageJson from "../../package.json" with { type: "json" };
 
 const packageRoot = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -37,6 +38,7 @@ describe("stdio entry point", () => {
       const { tools } = await client.listTools();
 
       expect(client.getNegotiatedProtocolVersion()).toBe(version);
+      expect(client.getServerVersion()?.version).toBe(packageJson.version);
       expect(tools.map((t) => t.name)).toEqual([
         "get_account",
         "list_alerts",
