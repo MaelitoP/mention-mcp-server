@@ -3,6 +3,16 @@ import { type MentionAPIClient, parseResponse } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import { AccountDetailsResponseSchema, AppDataResponseSchema } from "../types.js";
 
+// /app/data marks these hidden, yet alerts accept them; reviews, also hidden, is dropped from an alert's sources.
+const HIDDEN_SOURCES_ALERTS_ACCEPT: ReadonlySet<string> = new Set([
+  "youtube",
+  "tiktok",
+  "pinterest",
+  "radio",
+  "tv",
+  "linkedin",
+]);
+
 export function registerGetAccountTool(server: McpServer, apiClient: MentionAPIClient) {
   server.registerTool(
     "get_account",
@@ -27,8 +37,10 @@ export function registerGetAccountTool(server: McpServer, apiClient: MentionAPIC
       const languageEntries = Object.entries(appData.alert_languages ?? {}).map(
         ([code, language]) => [code, language.name] as const
       );
-      const visibleSourceEntries = Object.entries(appData.alert_sources ?? {}).flatMap(
-        ([code, source]) => (source.hidden ? [] : [[code, source.name] as const])
+      const sourceEntries = Object.entries(appData.alert_sources ?? {}).flatMap(([code, source]) =>
+        source.hidden && !HIDDEN_SOURCES_ALERTS_ACCEPT.has(code)
+          ? []
+          : [[code, source.name] as const]
       );
       const countries = Object.keys(appData.alert_countries ?? {});
 
@@ -43,7 +55,7 @@ export function registerGetAccountTool(server: McpServer, apiClient: MentionAPIC
           : undefined,
         max_alerts: account.subscription.max_alerts ?? undefined,
         languages: languageEntries.length ? Object.fromEntries(languageEntries) : undefined,
-        sources: visibleSourceEntries.length ? Object.fromEntries(visibleSourceEntries) : undefined,
+        sources: sourceEntries.length ? Object.fromEntries(sourceEntries) : undefined,
         countries: countries.length ? countries : undefined,
       };
 
