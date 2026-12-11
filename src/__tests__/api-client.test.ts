@@ -395,7 +395,40 @@ describe("MentionAPIClient", () => {
       expect(await client.getAccountId()).toBe("old");
 
       vi.advanceTimersByTime(1);
-      expect(await client.getAccountId()).toBe("new");
+      expect(await Promise.all([client.getAccountId(), client.getAccountId()])).toEqual([
+        "new",
+        "new",
+      ]);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("should send one request for concurrent lookups", async () => {
+      mockFetch.mockImplementation(async () => Response.json({ account: { id: "test-account" } }));
+
+      expect(await Promise.all([client.getAccountId(), client.getAccountId()])).toEqual([
+        "test-account",
+        "test-account",
+      ]);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("should share a failed lookup with concurrent calls and send a new request after it", async () => {
+      const networkError = new TypeError("fetch failed");
+      mockFetch
+        .mockRejectedValueOnce(networkError)
+        .mockResolvedValueOnce(Response.json({ account: { id: "test-account" } }));
+      const failure = {
+        status: "rejected",
+        reason: new MentionApiError("Network request failed: fetch failed", {
+          cause: networkError,
+        }),
+      };
+
+      expect(await Promise.allSettled([client.getAccountId(), client.getAccountId()])).toEqual([
+        failure,
+        failure,
+      ]);
+      expect(await client.getAccountId()).toBe("test-account");
       expect(mockFetch).toHaveBeenCalledTimes(2);
     });
 
