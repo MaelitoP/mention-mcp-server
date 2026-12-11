@@ -1,7 +1,13 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { apiPath, type MentionAPIClient, MentionApiError, parseResponse } from "../api-client.js";
-import { logInfo } from "../logger.js";
-import { type Alert, AlertsResponseSchema, ListAlertsArgsSchema } from "../types.js";
+import { logInfo, logWarn } from "../logger.js";
+import {
+  type Alert,
+  AlertIdSchema,
+  AlertSchema,
+  AlertsResponseSchema,
+  ListAlertsArgsSchema,
+} from "../types.js";
 
 const MAX_QUERY_SUMMARY_LENGTH = 100;
 
@@ -42,6 +48,30 @@ function compactAlert(alert: Alert) {
     languages: alert.languages?.length ? alert.languages : undefined,
     quota_used: alert.quota_used || undefined,
   };
+}
+
+function parseAlerts(items: unknown[]) {
+  const alerts: Alert[] = [];
+  const leftOut: string[] = [];
+  for (const [index, item] of items.entries()) {
+    const result = AlertSchema.safeParse(item);
+    if (result.success) {
+      alerts.push(result.data);
+      continue;
+    }
+    const id = AlertIdSchema.safeParse(item).data?.id;
+    const label =
+      id !== undefined && /^\w{1,64}$/.test(String(id))
+        ? `alert ${id}`
+        : `the alert at position ${index + 1}`;
+    const path = result.error.issues[0]?.path.map(String).join(".");
+    logWarn("Unexpected alert in a Mention API alert list", {
+      alert: label,
+      issues: result.error.issues,
+    });
+    leftOut.push(path ? `${label} (${path})` : label);
+  }
+  return { alerts, leftOut };
 }
 
 async function fetchAlerts(
@@ -86,14 +116,26 @@ export function registerListAlertsTool(server: McpServer, apiClient: MentionAPIC
         "alert list"
       );
 
+      const { alerts, leftOut } = parseAlerts(data.alerts);
+
       logInfo("Alerts listed", { accountId, limit, cursor });
 
       const result = {
-        alerts: data.alerts.map(compactAlert),
+        alerts: alerts.map(compactAlert),
         cursor: data._links?.more?.params.cursor,
       };
       return {
-        content: [{ type: "text", text: JSON.stringify(result) }],
+        content: [
+          ...(leftOut.length > 0
+            ? [
+                {
+                  type: "text" as const,
+                  text: `Left out of alerts because of an unexpected shape in the Mention API response: ${leftOut.join(", ")}.`,
+                },
+              ]
+            : []),
+          { type: "text" as const, text: JSON.stringify(result) },
+        ],
       };
     }
   );
