@@ -185,11 +185,12 @@ export class MentionAPIClient {
           });
         }
         const reason = errorReason(rawErrorData);
+        const timeoutNote = isTimeout(readFailure) ? " (timed out reading the error details)" : "";
         if (response.status === 403) {
-          throw new MentionApiError(reason ? `Access denied: ${reason}` : "Access denied", {
-            status: response.status,
-            cause: readFailure,
-          });
+          throw new MentionApiError(
+            reason ? `Access denied: ${reason}` : `Access denied${timeoutNote}`,
+            { status: response.status, cause: readFailure }
+          );
         }
         if (response.status === 429) {
           throw new MentionApiError("Rate limit exceeded - please try again later", {
@@ -198,10 +199,10 @@ export class MentionAPIClient {
           });
         }
         if (!isJson) {
-          throw new MentionApiError(`HTTP ${response.status}: ${response.statusText}`, {
-            status: response.status,
-            cause: readFailure,
-          });
+          throw new MentionApiError(
+            `HTTP ${response.status}: ${response.statusText}${timeoutNote}`,
+            { status: response.status, cause: readFailure }
+          );
         }
 
         throw new MentionApiError(
