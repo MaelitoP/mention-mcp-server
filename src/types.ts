@@ -95,9 +95,9 @@ export const ListAlertsArgsSchema = z.object({
     .max(100)
     .optional()
     .describe("Maximum number of alerts to return (1-100)"),
-  cursor: WellFormedStringSchema.optional().describe(
-    "The cursor of a previous list_alerts result, to get the following page"
-  ),
+  cursor: WellFormedStringSchema.min(1)
+    .optional()
+    .describe("The cursor of a previous list_alerts result, to get the following page"),
 });
 
 const ALERT_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -109,6 +109,13 @@ export function isAlertId(value: string): boolean {
 const AlertIdParamSchema = z
   .string()
   .regex(ALERT_ID, "Expected an alert id from list_alerts: 1 to 64 letters, digits, _ or -");
+
+const CountryCodeSchema = z
+  .string()
+  .regex(
+    /^[A-Z]{2}$/,
+    "Expected an ISO 3166-1 alpha-2 country code: two capital letters, such as US or FR"
+  );
 
 export const GetAlertArgsSchema = z.object({
   alert_id: AlertIdParamSchema.describe("The alert ID to retrieve"),
@@ -438,7 +445,7 @@ export const SearchMentionsArgsSchema = z
       "Only mentions from this source, e.g. 'twitter', 'news' or 'web'."
     ),
     countries: z
-      .array(WellFormedStringSchema.length(2))
+      .array(CountryCodeSchema)
       .optional()
       .describe("Only mentions from these countries (ISO 3166-1 alpha-2 codes)"),
     folder: z
@@ -618,7 +625,7 @@ export const GetAlertStatsArgsSchema = z.object({
     .optional()
     .describe("Filter stats by source types (e.g., 'twitter', 'web', 'news')"),
   countries: z
-    .array(WellFormedStringSchema.length(2))
+    .array(CountryCodeSchema)
     .optional()
     .describe("Filter stats by country ISO codes (2-letter format)"),
   tags: z.array(WellFormedStringSchema).optional().describe("Filter stats by specific tags"),
