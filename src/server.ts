@@ -5,7 +5,7 @@ import { registerTools } from "./tools/index.js";
 
 const alertAuthoringInstructions = [
   "Call get_account first. Its groups give the group_id that create_alert requires.",
-  "get_account also lists the language, country and source codes that create_alert and update_alert accept.",
+  "get_account also lists the language, source and country codes that create_alert and update_alert accept.",
 ];
 
 const readOnlyAccountInstruction =

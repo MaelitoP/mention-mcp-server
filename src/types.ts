@@ -14,9 +14,11 @@ export const AccountResponseSchema = z.object({
 export const AccountDetailsResponseSchema = z.object({
   account: z.object({
     id: z.string(),
-    subscription: z.object({
-      max_alerts: z.number().nullish(),
-    }),
+    subscription: z
+      .object({
+        max_alerts: z.number().nullish(),
+      })
+      .nullish(),
     groups: z.array(GroupSchema.extend({ number_of_alerts: z.number().nullish() })).nullish(),
   }),
 });

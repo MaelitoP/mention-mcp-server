@@ -122,7 +122,7 @@ The server also has one prompt, `weekly-brand-report`. It takes `alerts`, the na
 
 ## Plan limits
 
-`get_account` returns `max_alerts`, how many alerts the account's Mention plan allows. The plan also sets how many languages an alert can have, and whether `query_string` can use wildcards. When the plan does not allow a request, the tool returns the reason the Mention API gives, such as `Access denied: <reason>`.
+`get_account` returns `max_alerts`, how many alerts the account's Mention plan allows. The plan also sets how many languages an alert can have. When the Mention API refuses a request with HTTP 403, for a plan limit or another reason, the tool returns `Access denied`, followed by the reason the API gives when there is one.
 
 ## Limitations
 
