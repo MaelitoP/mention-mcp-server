@@ -2195,6 +2195,42 @@ describe("MCP server", () => {
     });
   });
 
+  describe("account id path encoding", () => {
+    it.each([
+      {
+        tool: "list_alerts",
+        args: { limit: 2 },
+        response: { alerts: [] },
+        path: "/accounts/1%2F..%2Fx%3Fy%3D%23z/alerts?limit=2",
+        text: JSON.stringify({ alerts: [] }),
+      },
+      {
+        tool: "get_alert_stats",
+        args: {
+          alerts: ["alert-123"],
+          from: "2024-01-01T00:00:00.0",
+          to: "2024-01-31T23:59:59.0",
+          interval: "P1D",
+        },
+        response: { stats: {} },
+        path: "/accounts/1%2F..%2Fx%3Fy%3D%23z/stats?alerts%5B%5D=alert-123&from=2024-01-01T00%3A00%3A00.0&to=2024-01-31T23%3A59%3A59.0&interval=P1D",
+        text: JSON.stringify({ stats: {} }),
+      },
+    ])(
+      "$tool should keep the account id in a single path segment",
+      async ({ tool, args, response, path, text }) => {
+        mockApiClient.getAccountId.mockResolvedValue("1/../x?y=#z");
+        mockApiClient.makeRequest.mockResolvedValue(response);
+
+        const result = await callTool(tool, args);
+
+        expect(mockApiClient.makeRequest).toHaveBeenCalledOnce();
+        expect(mockApiClient.makeRequest.mock.calls[0][0]).toBe(path);
+        expect(result).toEqual(textResult(text));
+      }
+    );
+  });
+
   describe("weekly-brand-report prompt", () => {
     it("should be the only prompt, requiring alerts and an optional period", async () => {
       const { prompts } = await client.listPrompts();

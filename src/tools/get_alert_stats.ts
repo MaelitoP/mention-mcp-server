@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import type { MentionAPIClient } from "../api-client.js";
+import { apiPath, type MentionAPIClient } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import {
   type GetAlertStatsArgs,
@@ -152,8 +152,8 @@ export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionA
         }
       }
 
-      const queryString = searchParams.toString();
-      const endpoint = `/accounts/${accountId}/stats${queryString ? `?${queryString}` : ""}`;
+      const path = apiPath`/accounts/${accountId}/stats`;
+      const endpoint = `${path}?${searchParams}`;
 
       const response = await apiClient.makeRequest(endpoint);
       const data = rangeEnd === undefined ? response : withoutRangeEndBucket(response, rangeEnd);
