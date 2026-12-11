@@ -1890,6 +1890,13 @@ describe("MCP server", () => {
           ["limit", "20"],
         ],
       },
+      {
+        args: { q: "launch 🚀" },
+        query: [
+          ["q", "launch 🚀"],
+          ["limit", "20"],
+        ],
+      },
     ])("should send $args as $query", async ({ args, query }) => {
       mockApiClient.makeRequest.mockResolvedValue({ mentions: [] });
 
@@ -2660,6 +2667,46 @@ describe("MCP server", () => {
       expect(result).toEqual(
         errorResult(
           `Input validation error: Invalid arguments for tool ${tool}: ${param}: Expected an alert id from list_alerts: 1 to 64 letters, digits, _ or -`
+        )
+      );
+      expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("query string values", () => {
+    const halfEmoji = "x\ud83d";
+    const otherHalf = "\ude80x";
+    const mentionsArgs = { alert_id: "alert-1" };
+    const statsArgs = { alerts: ["alert-1"], ...range };
+
+    it.each([
+      { tool: "list_alerts", param: "cursor", args: { cursor: halfEmoji } },
+      { tool: "search_mentions", param: "source", args: { ...mentionsArgs, source: halfEmoji } },
+      {
+        tool: "search_mentions",
+        param: "countries.0",
+        args: { ...mentionsArgs, countries: [halfEmoji] },
+      },
+      { tool: "search_mentions", param: "q", args: { ...mentionsArgs, q: otherHalf } },
+      { tool: "search_mentions", param: "tag", args: { ...mentionsArgs, tag: halfEmoji } },
+      {
+        tool: "get_alert_stats",
+        param: "languages.0",
+        args: { ...statsArgs, languages: [halfEmoji] },
+      },
+      { tool: "get_alert_stats", param: "sources.0", args: { ...statsArgs, sources: [halfEmoji] } },
+      {
+        tool: "get_alert_stats",
+        param: "countries.0",
+        args: { ...statsArgs, countries: [halfEmoji] },
+      },
+      { tool: "get_alert_stats", param: "tags.0", args: { ...statsArgs, tags: [halfEmoji] } },
+    ])("$tool should reject a lone surrogate in $param", async ({ tool, param, args }) => {
+      const result = await callTool(tool, args);
+
+      expect(result).toEqual(
+        errorResult(
+          `Input validation error: Invalid arguments for tool ${tool}: ${param}: Expected text without a lone surrogate (half of a UTF-16 pair, such as an emoji cut in two)`
         )
       );
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
