@@ -2542,39 +2542,51 @@ describe("MCP server", () => {
     });
   });
 
-  describe("alert_id path encoding", () => {
+  describe("alert ids", () => {
+    const longestId = `Az_-${"9".repeat(60)}`;
+
     it.each([
       {
         tool: "get_alert",
+        args: { alert_id: longestId },
         response: { alert: basicAlert },
-        path: "/accounts/test-account/alerts/1%2F..%2Fx%3Fy%3D%23z",
+        path: `/accounts/test-account/alerts/${longestId}`,
         text: JSON.stringify(basicAlertSettings),
       },
       {
         tool: "update_alert",
+        args: { alert_id: longestId },
         response: { alert: basicAlert },
-        path: "/accounts/test-account/alerts/1%2F..%2Fx%3Fy%3D%23z",
+        path: `/accounts/test-account/alerts/${longestId}`,
         text: JSON.stringify(basicAlertSettings),
       },
       {
         tool: "set_alert_paused",
-        args: { paused: true },
+        args: { alert_id: longestId, paused: true },
         response: null,
-        path: "/accounts/test-account/alerts/1%2F..%2Fx%3Fy%3D%23z/pause",
-        text: "Alert 1/../x?y=#z paused.",
+        path: `/accounts/test-account/alerts/${longestId}/pause`,
+        text: `Alert ${longestId} paused.`,
       },
       {
         tool: "search_mentions",
+        args: { alert_id: longestId },
         response: { mentions: [] },
-        path: "/accounts/test-account/alerts/1%2F..%2Fx%3Fy%3D%23z/mentions?limit=20",
+        path: `/accounts/test-account/alerts/${longestId}/mentions?limit=20`,
         text: JSON.stringify({ mentions: [] }),
       },
+      {
+        tool: "get_alert_stats",
+        args: { alerts: [longestId], ...range },
+        response: { stats: {} },
+        path: `/accounts/test-account/stats?alerts%5B%5D=${longestId}&${rangeQuery}`,
+        text: JSON.stringify({ stats: {} }),
+      },
     ])(
-      "$tool should keep the alert_id in a single path segment",
+      "$tool should accept an alert id of 64 letters, digits, _ and -",
       async ({ tool, args, response, path, text }) => {
         mockApiClient.makeRequest.mockResolvedValue(response);
 
-        const result = await callTool(tool, { alert_id: "1/../x?y=#z", ...args });
+        const result = await callTool(tool, args);
 
         expect(mockApiClient.makeRequest).toHaveBeenCalledOnce();
         expect(mockApiClient.makeRequest.mock.calls[0][0]).toBe(path);
@@ -2582,10 +2594,41 @@ describe("MCP server", () => {
       }
     );
 
-    it.each(["", ".", "..", "\ud800"])("should reject alert_id %j", async (alert_id) => {
-      const result = await callTool("set_alert_paused", { alert_id, paused: true });
+    const alertIdTools = [
+      { tool: "get_alert", param: "alert_id", args: (id: string) => ({ alert_id: id }) },
+      { tool: "update_alert", param: "alert_id", args: (id: string) => ({ alert_id: id }) },
+      {
+        tool: "set_alert_paused",
+        param: "alert_id",
+        args: (id: string) => ({ alert_id: id, paused: true }),
+      },
+      { tool: "search_mentions", param: "alert_id", args: (id: string) => ({ alert_id: id }) },
+      {
+        tool: "get_alert_stats",
+        param: "alerts.0",
+        args: (id: string) => ({ alerts: [id], ...range }),
+      },
+    ];
 
-      expect(result).toEqual(errorResult(`Invalid path segment: ${JSON.stringify(alert_id)}`));
+    it.each(
+      alertIdTools.flatMap(({ tool, param, args }) =>
+        ["1/2", "1\\2", "1%2F2", ".", "..", "1 2", "1\n", "1\ud800", "", "9".repeat(65)].map(
+          (id) => ({
+            tool,
+            param,
+            args: args(id),
+            name: JSON.stringify(id),
+          })
+        )
+      )
+    )("$tool should reject the alert id $name", async ({ tool, param, args }) => {
+      const result = await callTool(tool, args);
+
+      expect(result).toEqual(
+        errorResult(
+          `Input validation error: Invalid arguments for tool ${tool}: ${param}: Expected an alert id from list_alerts: 1 to 64 letters, digits, _ or -`
+        )
+      );
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
   });
@@ -2652,6 +2695,18 @@ describe("MCP server", () => {
         expect(mockApiClient.makeRequest).toHaveBeenCalledOnce();
         expect(mockApiClient.makeRequest.mock.calls[0][0]).toBe(path);
         expect(result).toEqual(textResult(text));
+      }
+    );
+
+    it.each(["", ".", "..", "\ud800"])(
+      "should not build a path from an account id of %j",
+      async (accountId) => {
+        mockApiClient.getAccountId.mockResolvedValue(accountId);
+
+        const result = await callTool("set_alert_paused", { alert_id: "2000001", paused: true });
+
+        expect(result).toEqual(errorResult(`Invalid path segment: ${JSON.stringify(accountId)}`));
+        expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
       }
     );
   });
