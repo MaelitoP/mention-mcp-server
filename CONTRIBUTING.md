@@ -28,6 +28,10 @@ To try a local build in an MCP client, run `npm run build` and point the client 
 
 The CI workflow (`.github/workflows/ci.yml`) runs `npm ci` and `npm run ci` on every pull request to `main` and every push to `main`, then checks that `dist/index.js` exists and that the package would not contain tests, type declarations or source maps.
 
+### Editor setup
+
+TypeScript 7 no longer ships `tsserver`, so an editor that loads the project's TypeScript through it reports false errors such as "Cannot find name 'Promise'". Configure the editor to start `npx tsc --lsp --stdio` from the repository root as its TypeScript language server instead: it runs the project's TypeScript 7. The equivalent VS Code setting has not been checked.
+
 ## Releasing
 
 1. On an up-to-date `main`, move the `## [Unreleased]` entries of `CHANGELOG.md` under a `## [<version>] - <YYYY-MM-DD>` heading for the new version and commit.
