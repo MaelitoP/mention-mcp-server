@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `get_account` lists the `youtube`, `tiktok`, `pinterest`, `radio`, `tv` and `linkedin` sources when the Mention API returns them. The API marks them as hidden, which kept them out of `sources`, but alerts accept them, so they can now be passed from `get_account` to `create_alert` and `update_alert`. Other hidden codes stay out, `reviews` and the API's internal codes among them
-- `get_account` returns `max_languages_per_alert`, how many languages an alert can have, when the Mention API gives it. The `languages` descriptions of `create_alert` and `update_alert` point to it, and `get_account`'s description says that a limit it leaves out is unknown, not unlimited
+- `get_account` returns `max_languages_per_alert`, how many languages an alert can have, when the Mention API gives it as a positive integer. The `languages` descriptions of `create_alert` and `update_alert` point to it, and `get_account`'s description says that a limit it leaves out is unknown, not unlimited
 
 ### Removed
 - `get_account` no longer returns `advanced_query_access`, `statistics_access` and `search_access`: Mention API access comes with the highest plan, which includes advanced queries, statistics and search. The server instructions and the `query_string` description of `create_alert` no longer tell the model to check `advanced_query_access`
@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `list_alerts` and `get_alert_stats` URL-encode the account id in the request path, as the other alert tools do, instead of inserting it as is
 - An empty account id from the Mention API gives `The Mention API returned an unexpected account (account.id)` in every tool but `get_account`. `get_alert`, `create_alert`, `update_alert`, `set_alert_paused` and `search_mentions` answered `Invalid path segment: ""`, which read as an invalid tool argument
 - When the Mention API answers with an error and reading its body times out, the tool error says so: `Access denied (timed out reading the error details)` for HTTP 403 and `HTTP <status>: <status text> (timed out reading the error details)` for other statuses but 401 and 429, instead of a message that read as an error the API gave no reason for. A retry can return the reason
+- `get_account` leaves out `max_alerts` when the Mention API gives a value other than a positive integer, so a `0` or `-1` no longer reads as a limit. A value that is not a number, or a number beyond the range of a double such as `1e400`, in `max_alerts` or a group's `alert_count` is left out instead of failing with `The Mention API returned an unexpected account (...)`
+- `get_alert`, `list_alerts`, `create_alert` and `update_alert` leave out a `quota_used` that is not a number or is beyond the range of a double, such as `1e400`, instead of failing the alert or the whole `list_alerts` page
 
 ## [2.0.0] - 2026-12-09
 

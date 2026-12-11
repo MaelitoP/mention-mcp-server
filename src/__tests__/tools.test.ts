@@ -497,7 +497,23 @@ describe("MCP server", () => {
       },
       { name: "subscription is null", account: { subscription: null } },
       { name: "the account has no subscription", account: {} },
-    ])("should leave out fields that are missing or empty when $name", async ({ account }) => {
+      {
+        name: "the limits are 0",
+        account: { subscription: { max_alerts: 0, max_languages_per_alert: 0 } },
+      },
+      {
+        name: "the limits are -1",
+        account: { subscription: { max_alerts: -1, max_languages_per_alert: -1 } },
+      },
+      {
+        name: "the limits are fractions",
+        account: { subscription: { max_alerts: 2.5, max_languages_per_alert: 1.5 } },
+      },
+      {
+        name: "the limits are strings",
+        account: { subscription: { max_alerts: "100", max_languages_per_alert: "100" } },
+      },
+    ])("should leave out missing, empty or unusable fields when $name", async ({ account }) => {
       mockResponses({
         "/accounts/me": {
           account: { id: "account-1", groups: [], ...account },
@@ -512,6 +528,38 @@ describe("MCP server", () => {
       const result = await callTool("get_account", {});
 
       expect(result).toEqual(textResult(JSON.stringify({ account_id: "account-1" })));
+    });
+
+    it("should leave out a limit or alert count that is out of range or not a number instead of failing", async () => {
+      const account = JSON.stringify({
+        account: {
+          id: "account-1",
+          subscription: { max_alerts: "overflow", max_languages_per_alert: "-overflow" },
+          groups: [
+            { id: "1000001", name: "Example Brand", number_of_alerts: "overflow" },
+            { id: "1000002", name: "Example Agency", number_of_alerts: "3" },
+          ],
+        },
+      })
+        .replaceAll('"overflow"', "1e400")
+        .replace('"-overflow"', "-1e400");
+      const realClient = await connectWithFetch(async (url) =>
+        String(url).endsWith("/accounts/me") ? new Response(account) : Response.json({})
+      );
+
+      const result = await realClient.callTool({ name: "get_account", arguments: {} });
+
+      expect(result).toEqual(
+        textResult(
+          JSON.stringify({
+            account_id: "account-1",
+            groups: [
+              { id: "1000001", name: "Example Brand" },
+              { id: "1000002", name: "Example Agency" },
+            ],
+          })
+        )
+      );
     });
 
     it.each([
@@ -720,6 +768,33 @@ describe("MCP server", () => {
       );
     });
 
+    it("should leave out a quota_used that is out of range or not a number instead of failing the page", async () => {
+      const body = JSON.stringify({
+        alerts: [
+          { id: "1", name: "A", query: { type: "basic" }, quota_used: "overflow" },
+          { id: "2", name: "B", query: { type: "basic" }, quota_used: "545" },
+        ],
+      }).replace('"overflow"', "1e400");
+      const realClient = await connectWithFetch(async (url) =>
+        String(url).endsWith("/accounts/me")
+          ? Response.json({ account: { id: "test-account" } })
+          : new Response(body)
+      );
+
+      const result = await realClient.callTool({ name: "list_alerts", arguments: {} });
+
+      expect(result).toEqual(
+        textResult(
+          JSON.stringify({
+            alerts: [
+              { id: "1", name: "A" },
+              { id: "2", name: "B" },
+            ],
+          })
+        )
+      );
+    });
+
     it.each([
       {
         name: "blame the cursor for a 500 when one was passed",
@@ -917,6 +992,23 @@ describe("MCP server", () => {
             ],
           })
         )
+      );
+    });
+
+    it("should leave out a quota_used beyond the range of a double instead of failing", async () => {
+      const body = JSON.stringify({
+        alert: { id: "1", name: "A", query: { type: "basic" }, quota_used: "overflow" },
+      }).replace('"overflow"', "1e400");
+      const realClient = await connectWithFetch(async (url) =>
+        String(url).endsWith("/accounts/me")
+          ? Response.json({ account: { id: "test-account" } })
+          : new Response(body)
+      );
+
+      const result = await realClient.callTool({ name: "get_alert", arguments: { alert_id: "1" } });
+
+      expect(result).toEqual(
+        textResult(JSON.stringify({ id: "1", name: "A", query_type: "basic" }))
       );
     });
   });
