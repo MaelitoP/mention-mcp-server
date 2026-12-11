@@ -11,16 +11,22 @@ export const AccountResponseSchema = z.object({
   }),
 });
 
+// Read only as a hint: leave out anything else, as a 0 or -1 sentinel would read as "none allowed".
+const PlanLimitSchema = z.number().int().positive().nullish().catch(undefined);
+
+// Read only for display: a count of an unexpected type or range must not fail the response.
+const DisplayCountSchema = z.number().nullish().catch(undefined);
+
 export const AccountDetailsResponseSchema = z.object({
   account: z.object({
     id: z.string(),
     subscription: z
       .object({
-        max_alerts: z.number().nullish(),
-        max_languages_per_alert: z.number().nullish(),
+        max_alerts: PlanLimitSchema,
+        max_languages_per_alert: PlanLimitSchema,
       })
       .nullish(),
-    groups: z.array(GroupSchema.extend({ number_of_alerts: z.number().nullish() })).nullish(),
+    groups: z.array(GroupSchema.extend({ number_of_alerts: DisplayCountSchema })).nullish(),
   }),
 });
 
@@ -91,7 +97,7 @@ const AlertSchema = z.object({
   countries: z.array(z.string()).nullish(),
   sources: z.array(z.string()).nullish(),
   blocked_sites: z.array(z.string()).nullish(),
-  quota_used: z.number().nullish(),
+  quota_used: DisplayCountSchema,
   monitored_facebook_pages: MonitoredPagesSchema,
   monitored_twitter_accounts: MonitoredPagesSchema,
   monitored_instagram_accounts: MonitoredPagesSchema,
