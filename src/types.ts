@@ -89,8 +89,15 @@ export const ListAlertsArgsSchema = z.object({
     .describe("The cursor of a previous list_alerts result, to get the following page"),
 });
 
+const AlertIdParamSchema = z
+  .string()
+  .regex(
+    /^[A-Za-z0-9_-]{1,64}$/,
+    "Expected an alert id from list_alerts: 1 to 64 letters, digits, _ or -"
+  );
+
 export const GetAlertArgsSchema = z.object({
-  alert_id: z.string().describe("The alert ID to retrieve"),
+  alert_id: AlertIdParamSchema.describe("The alert ID to retrieve"),
 });
 
 // Read only for display: a page or list of an unexpected shape must not fail the response.
@@ -252,7 +259,7 @@ export const CreateAlertArgsSchema = z
 
 export const UpdateAlertArgsSchema = z
   .object({
-    alert_id: z.string().describe("The alert ID to update"),
+    alert_id: AlertIdParamSchema.describe("The alert ID to update"),
     name: z.string().min(1).max(255).optional().describe("New alert name (1-255 characters)"),
     description: z
       .string()
@@ -318,7 +325,7 @@ export const UpdateAlertArgsSchema = z
   );
 
 export const SetAlertPausedArgsSchema = z.object({
-  alert_id: z.string().describe("The alert ID to pause or resume"),
+  alert_id: AlertIdParamSchema.describe("The alert ID to pause or resume"),
   paused: z.boolean().describe("true pauses the alert, false resumes it"),
 });
 
@@ -376,7 +383,7 @@ const EXCLUSIVE_MENTION_FILTERS = [
 
 export const SearchMentionsArgsSchema = z
   .object({
-    alert_id: z.string().describe("The alert ID whose mentions to search"),
+    alert_id: AlertIdParamSchema.describe("The alert ID whose mentions to search"),
     from: mentionsDateTime(0)
       .optional()
       .describe(
@@ -538,7 +545,7 @@ function isTimeZone(value: string): boolean {
 
 export const GetAlertStatsArgsSchema = z.object({
   alerts: z
-    .array(z.string())
+    .array(AlertIdParamSchema)
     .min(1)
     .describe("One or more alert IDs to fetch statistics for (required)"),
   from: statsDateTime("00:00:00")
