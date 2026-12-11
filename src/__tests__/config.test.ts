@@ -68,6 +68,17 @@ describe("Config", () => {
   it.each([
     { apiBaseUrl: "", expected: "https://web.mention.com/api" },
     { apiBaseUrl: "http://127.0.0.1:8080/api", expected: "http://127.0.0.1:8080/api" },
+    { apiBaseUrl: "http://127.1.2.3:8080/api", expected: "http://127.1.2.3:8080/api" },
+    { apiBaseUrl: "http://localhost:8080/api", expected: "http://localhost:8080/api" },
+    { apiBaseUrl: "http://LOCALHOST:8080/api", expected: "http://LOCALHOST:8080/api" },
+    { apiBaseUrl: "http://[::1]:8080/api", expected: "http://[::1]:8080/api" },
+    {
+      apiBaseUrl: "http://[0:0:0:0:0:0:0:1]:8080/api",
+      expected: "http://[0:0:0:0:0:0:0:1]:8080/api",
+    },
+    { apiBaseUrl: "http://2130706433:8080/api", expected: "http://2130706433:8080/api" },
+    { apiBaseUrl: "http://127.0.0.1.:8080/api", expected: "http://127.0.0.1.:8080/api" },
+    { apiBaseUrl: "https://web.mention.com/api%3Fx", expected: "https://web.mention.com/api%3Fx" },
   ])("should accept MENTION_API_BASE_URL=$apiBaseUrl", ({ apiBaseUrl, expected }) => {
     process.env.MENTION_API_KEY = "test-api-key";
     process.env.MENTION_API_BASE_URL = apiBaseUrl;
@@ -75,23 +86,36 @@ describe("Config", () => {
     expect(loadConfig().apiBaseUrl).toBe(expected);
   });
 
+  const invalidBaseUrlError =
+    "MENTION_API_BASE_URL must be an http or https URL of visible ASCII characters, with no spaces, user name or password";
+  const remoteHttpError =
+    "MENTION_API_BASE_URL must use https unless its host is localhost, [::1] or an address in 127.0.0.0/8";
+  const queryOrFragmentError = "MENTION_API_BASE_URL must not have a query or fragment (? or #)";
+
   it.each([
-    "web.mention.com/api",
-    "https://web.mention.com ",
-    "https://web.mention.com\x01",
-    "ftp://web.mention.com/api",
-    "https://user:secret@web.mention.com/api",
-    "https://user@web.mention.com/api",
-    "https://:secret@web.mention.com/api",
-  ])("should reject MENTION_API_BASE_URL=%j without repeating it", (apiBaseUrl) => {
+    ["web.mention.com/api", invalidBaseUrlError],
+    ["https://web.mention.com ", invalidBaseUrlError],
+    ["https://web.mention.com\x01", invalidBaseUrlError],
+    ["ftp://web.mention.com/api", invalidBaseUrlError],
+    ["https://user:secret@web.mention.com/api", invalidBaseUrlError],
+    ["https://user@web.mention.com/api", invalidBaseUrlError],
+    ["https://:secret@web.mention.com/api", invalidBaseUrlError],
+    ["http://example.com/api", remoteHttpError],
+    ["http://10.0.0.1/api", remoteHttpError],
+    ["http://127.example.com/api", remoteHttpError],
+    ["http://localhost.:8080/api", remoteHttpError],
+    ["http://[::ffff:127.0.0.1]:8080/api", remoteHttpError],
+    ["http://example.com/api?x=1", remoteHttpError],
+    ["https://web.mention.com/api?x=1", queryOrFragmentError],
+    ["https://web.mention.com/api#x", queryOrFragmentError],
+    ["https://web.mention.com/api?", queryOrFragmentError],
+    ["https://web.mention.com/api#", queryOrFragmentError],
+    ["http://[::1]:8080/api?x=1", queryOrFragmentError],
+  ])("should reject MENTION_API_BASE_URL=%j without repeating it", (apiBaseUrl, message) => {
     process.env.MENTION_API_KEY = "test-api-key";
     process.env.MENTION_API_BASE_URL = apiBaseUrl;
 
-    expect(() => loadConfig()).toThrow(
-      new Error(
-        "MENTION_API_BASE_URL must be an http or https URL of visible ASCII characters, with no spaces, user name or password"
-      )
-    );
+    expect(() => loadConfig()).toThrow(new Error(message));
   });
 
   it.each([
