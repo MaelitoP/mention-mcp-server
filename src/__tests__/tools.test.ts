@@ -69,6 +69,7 @@ describe("MCP server", () => {
   let client: Client;
   let mockApiClient: {
     getAccountId: Mock<MentionAPIClient["getAccountId"]>;
+    cacheAccountId: Mock<MentionAPIClient["cacheAccountId"]>;
     makeRequest: Mock<MentionAPIClient["makeRequest"]>;
   };
 
@@ -78,6 +79,7 @@ describe("MCP server", () => {
   beforeEach(async () => {
     mockApiClient = {
       getAccountId: vi.fn(async () => "test-account"),
+      cacheAccountId: vi.fn(),
       makeRequest: vi.fn(),
     };
     client = await connect(mockApiClient as unknown as MentionAPIClient);
@@ -699,6 +701,61 @@ describe("MCP server", () => {
       const result = await callTool("get_account", {});
 
       expect(result).toEqual(errorResult(error));
+    });
+
+    const sentUrls = () => vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+
+    it("should give the next tool calls its account id until the cache expires", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      vi.setSystemTime(new Date("2026-12-11T12:00:00.000Z"));
+      const realClient = await connectWithFetch(async (url) => {
+        if (String(url).endsWith("/accounts/me")) {
+          return Response.json({ account: { id: "account-1" } });
+        }
+        if (String(url).endsWith("/app/data")) {
+          return Response.json({});
+        }
+        return Response.json({ alert: { id: "2", name: "A", query: { type: "basic" } } });
+      });
+      const getAlert = () =>
+        realClient.callTool({ name: "get_alert", arguments: { alert_id: "2" } });
+
+      await realClient.callTool({ name: "get_account", arguments: {} });
+      vi.setSystemTime(new Date("2026-12-11T12:04:59.999Z"));
+      await getAlert();
+      vi.setSystemTime(new Date("2026-12-11T12:05:00.000Z"));
+      await getAlert();
+
+      expect(sentUrls()).toEqual([
+        "https://api.test.com/accounts/me",
+        "https://api.test.com/app/data",
+        "https://api.test.com/accounts/account-1/alerts/2",
+        "https://api.test.com/accounts/me",
+        "https://api.test.com/accounts/account-1/alerts/2",
+      ]);
+    });
+
+    it("should not give the next tool call an empty account id", async () => {
+      const realClient = await connectWithFetch(async (url) =>
+        String(url).endsWith("/accounts/me")
+          ? Response.json({ account: { id: "" } })
+          : Response.json({})
+      );
+
+      await realClient.callTool({ name: "get_account", arguments: {} });
+      const result = await realClient.callTool({ name: "get_alert", arguments: { alert_id: "2" } });
+
+      expect(result).toEqual(
+        errorResult("The Mention API returned an unexpected account (account.id)")
+      );
+      expect(sentUrls()).toEqual([
+        "https://api.test.com/accounts/me",
+        "https://api.test.com/app/data",
+        "https://api.test.com/accounts/me",
+      ]);
     });
   });
 
