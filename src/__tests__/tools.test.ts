@@ -615,6 +615,7 @@ describe("MCP server", () => {
       },
       { name: "subscription is null", account: { subscription: null } },
       { name: "the account has no subscription", account: {} },
+      { name: "subscription is an empty list", account: { subscription: [] } },
       {
         name: "the limits are 0",
         account: { subscription: { max_alerts: 0, max_languages_per_alert: 0 } },
@@ -680,32 +681,6 @@ describe("MCP server", () => {
       );
     });
 
-    it.each([
-      {
-        name: "the account",
-        responses: {
-          "/accounts/me": { account: { id: 1 } },
-          "/app/data": {},
-        },
-        error: "The Mention API returned an unexpected account (account.id)",
-      },
-      {
-        name: "the languages, sources and countries",
-        responses: {
-          "/accounts/me": { account: { id: "account-1" } },
-          "/app/data": { alert_sources: { web: { name: "Web" } } },
-        },
-        error:
-          "The Mention API returned an unexpected list of languages, sources and countries (alert_sources.web.hidden)",
-      },
-    ])("should report $name as an unexpected API response", async ({ responses, error }) => {
-      mockResponses(responses);
-
-      const result = await callTool("get_account", {});
-
-      expect(result).toEqual(errorResult(error));
-    });
-
     const sentUrls = () => vi.mocked(fetch).mock.calls.map(([url]) => String(url));
 
     it("should give the next tool calls its account id until the cache expires", async () => {
@@ -741,25 +716,69 @@ describe("MCP server", () => {
       ]);
     });
 
-    it("should not give the next tool call an empty account id", async () => {
-      const realClient = await connectWithFetch(async (url) =>
-        String(url).endsWith("/accounts/me")
-          ? Response.json({ account: { id: "" } })
-          : Response.json({})
-      );
+    it.each([1, "", ".", "..", "\ud800"])(
+      "should report an account id of %j as unexpected and not give it to the next tool call",
+      async (id) => {
+        const realClient = await connectWithFetch(async (url) =>
+          String(url).endsWith("/accounts/me")
+            ? Response.json({ account: { id } })
+            : Response.json({})
+        );
+        const error = errorResult("The Mention API returned an unexpected account (account.id)");
 
-      await realClient.callTool({ name: "get_account", arguments: {} });
-      const result = await realClient.callTool({ name: "get_alert", arguments: { alert_id: "2" } });
+        const accountResult = await realClient.callTool({ name: "get_account", arguments: {} });
+        const alertResult = await realClient.callTool({
+          name: "get_alert",
+          arguments: { alert_id: "2" },
+        });
 
-      expect(result).toEqual(
-        errorResult("The Mention API returned an unexpected account (account.id)")
-      );
-      expect(sentUrls()).toEqual([
-        "https://api.test.com/accounts/me",
-        "https://api.test.com/app/data",
-        "https://api.test.com/accounts/me",
-      ]);
-    });
+        expect(accountResult).toEqual(error);
+        expect(alertResult).toEqual(error);
+        expect(sentUrls()).toEqual([
+          "https://api.test.com/accounts/me",
+          "https://api.test.com/app/data",
+          "https://api.test.com/accounts/me",
+        ]);
+      }
+    );
+
+    it.each([
+      {
+        name: "fails",
+        appData: () => Response.json({ error: "Internal error" }, { status: 500 }),
+        error: "Mention API Error (HTTP 500): Internal error",
+      },
+      {
+        name: "returns an unexpected body",
+        appData: () => Response.json({ alert_sources: { web: { name: "Web" } } }),
+        error:
+          "The Mention API returned an unexpected list of languages, sources and countries (alert_sources.web.hidden)",
+      },
+    ])(
+      "should not give the next tool call its account id when /app/data $name",
+      async ({ appData, error }) => {
+        const realClient = await connectWithFetch(async (url) => {
+          if (String(url).endsWith("/accounts/me")) {
+            return Response.json({ account: { id: "account-1" } });
+          }
+          if (String(url).endsWith("/app/data")) {
+            return appData();
+          }
+          return Response.json({ alert: { id: "2", name: "A", query: { type: "basic" } } });
+        });
+
+        const result = await realClient.callTool({ name: "get_account", arguments: {} });
+        await realClient.callTool({ name: "get_alert", arguments: { alert_id: "2" } });
+
+        expect(result).toEqual(errorResult(error));
+        expect(sentUrls()).toEqual([
+          "https://api.test.com/accounts/me",
+          "https://api.test.com/app/data",
+          "https://api.test.com/accounts/me",
+          "https://api.test.com/accounts/account-1/alerts/2",
+        ]);
+      }
+    );
   });
 
   const share = {
@@ -2008,14 +2027,14 @@ describe("MCP server", () => {
     });
   });
 
-  describe("get_alert_stats", () => {
-    const range = {
-      from: "2024-01-01T00:00:00.0",
-      to: "2024-01-31T23:59:59.0",
-      interval: "P1D",
-    };
-    const rangeQuery = "from=2024-01-01T00%3A00%3A00.0&to=2024-01-31T23%3A59%3A59.0&interval=P1D";
+  const range = {
+    from: "2024-01-01T00:00:00.0",
+    to: "2024-01-31T23:59:59.0",
+    interval: "P1D",
+  };
+  const rangeQuery = "from=2024-01-01T00%3A00%3A00.0&to=2024-01-31T23%3A59%3A59.0&interval=P1D";
 
+  describe("get_alert_stats", () => {
     it("should fetch stats for single alert with basic parameters", async () => {
       const mockResponse = {
         stats: {
@@ -2563,10 +2582,10 @@ describe("MCP server", () => {
       }
     );
 
-    it.each(["", ".", ".."])("should reject alert_id %j", async (alert_id) => {
+    it.each(["", ".", "..", "\ud800"])("should reject alert_id %j", async (alert_id) => {
       const result = await callTool("set_alert_paused", { alert_id, paused: true });
 
-      expect(result).toEqual(errorResult(`Invalid path segment: "${alert_id}"`));
+      expect(result).toEqual(errorResult(`Invalid path segment: ${JSON.stringify(alert_id)}`));
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
   });
@@ -2582,15 +2601,45 @@ describe("MCP server", () => {
       },
       {
         tool: "get_alert_stats",
-        args: {
-          alerts: ["alert-123"],
-          from: "2024-01-01T00:00:00.0",
-          to: "2024-01-31T23:59:59.0",
-          interval: "P1D",
-        },
+        args: { alerts: ["alert-123"], ...range },
         response: { stats: {} },
-        path: "/accounts/1%2F..%2Fx%3Fy%3D%23z/stats?alerts%5B%5D=alert-123&from=2024-01-01T00%3A00%3A00.0&to=2024-01-31T23%3A59%3A59.0&interval=P1D",
+        path: `/accounts/1%2F..%2Fx%3Fy%3D%23z/stats?alerts%5B%5D=alert-123&${rangeQuery}`,
         text: JSON.stringify({ stats: {} }),
+      },
+      {
+        tool: "get_alert",
+        args: { alert_id: "2000001" },
+        response: { alert: basicAlert },
+        path: "/accounts/1%2F..%2Fx%3Fy%3D%23z/alerts/2000001",
+        text: JSON.stringify(basicAlertSettings),
+      },
+      {
+        tool: "update_alert",
+        args: { alert_id: "2000001" },
+        response: { alert: basicAlert },
+        path: "/accounts/1%2F..%2Fx%3Fy%3D%23z/alerts/2000001",
+        text: JSON.stringify(basicAlertSettings),
+      },
+      {
+        tool: "set_alert_paused",
+        args: { alert_id: "2000001", paused: true },
+        response: null,
+        path: "/accounts/1%2F..%2Fx%3Fy%3D%23z/alerts/2000001/pause",
+        text: "Alert 2000001 paused.",
+      },
+      {
+        tool: "search_mentions",
+        args: { alert_id: "2000001" },
+        response: { mentions: [] },
+        path: "/accounts/1%2F..%2Fx%3Fy%3D%23z/alerts/2000001/mentions?limit=20",
+        text: JSON.stringify({ mentions: [] }),
+      },
+      {
+        tool: "create_alert",
+        args: { group_id: "group-1", name: "Example Corp", included_keywords: ["Example Corp"] },
+        response: { alert: basicAlert },
+        path: "/accounts/1%2F..%2Fx%3Fy%3D%23z/alerts",
+        text: JSON.stringify(basicAlertSettings),
       },
     ])(
       "$tool should keep the account id in a single path segment",
