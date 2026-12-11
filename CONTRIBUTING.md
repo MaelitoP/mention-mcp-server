@@ -20,7 +20,7 @@ npm install
 | `npm run lint` | Lint with Biome |
 | `npm run lint:fix` | Lint with Biome and apply the safe fixes |
 | `npm run format` | Format with Biome |
-| `npm run check` | Check linting, formatting and import order with Biome, then type-check with `tsc --noEmit` |
+| `npm run check` | Check linting, formatting and import order with Biome, then type-check with `tsc --noEmit`. Biome warnings fail it like errors; an explicit `any` is reported without failing it |
 | `npm run check:fix` | Apply Biome's safe lint fixes, formatting and import order |
 | `npm run ci` | `check`, `build` and `test:run`, as CI runs them |
 
