@@ -50,9 +50,10 @@ function queryFields(query: Alert["query"]): QueryFields {
 
 function monitoredPages(alert: Alert): string[] | undefined {
   const pages = MONITORED_PAGE_FIELDS.flatMap(([network, field]) =>
-    (alert[field] ?? []).map(
-      (page) => `${network}: ${page.name || page.url || "page without name or URL"}`
-    )
+    (alert[field] ?? []).map((page) => {
+      const entry = `${network}: ${page.name || page.url || "page without name or URL"}`;
+      return page.valid === false ? `${entry} (Mention marks this page as not valid)` : entry;
+    })
   );
   return pages.length ? pages : undefined;
 }

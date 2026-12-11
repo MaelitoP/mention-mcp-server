@@ -1227,6 +1227,41 @@ describe("MCP server", () => {
       );
     });
 
+    it.each([
+      {
+        name: "a page marked as not valid",
+        page: { name: "Example Corp", valid: false },
+        entry: "facebook: Example Corp (Mention marks this page as not valid)",
+      },
+      {
+        name: "a page marked as valid",
+        page: { name: "Example Corp", valid: true },
+        entry: "facebook: Example Corp",
+      },
+      {
+        name: "a page without valid",
+        page: { name: "Example Corp" },
+        entry: "facebook: Example Corp",
+      },
+      {
+        name: "a page whose valid is not a boolean",
+        page: { name: "Example Corp", valid: "false" },
+        entry: "facebook: Example Corp",
+      },
+    ])("should list $name in monitored_pages", async ({ page, entry }) => {
+      mockApiClient.makeRequest.mockResolvedValue({
+        alert: { id: "1", name: "A", query: { type: "basic" }, monitored_facebook_pages: [page] },
+      });
+
+      const result = await callTool("get_alert", { alert_id: "1" });
+
+      expect(result).toEqual(
+        textResult(
+          JSON.stringify({ id: "1", name: "A", query_type: "basic", monitored_pages: [entry] })
+        )
+      );
+    });
+
     it("should leave out a quota_used beyond the range of a double instead of failing", async () => {
       const body = JSON.stringify({
         alert: { id: "1", name: "A", query: { type: "basic" }, quota_used: "overflow" },
