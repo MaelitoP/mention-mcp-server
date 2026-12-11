@@ -17,7 +17,7 @@ npm install
 | `npm start` | Run the compiled server, `dist/index.js` |
 | `npm test` | Run the tests with Vitest, in watch mode in a terminal |
 | `npm run test:run` | Run the tests once |
-| `npm run lint` | Lint with Biome |
+| `npm run lint` | Lint with Biome. As in `check`, warnings fail it like errors |
 | `npm run lint:fix` | Lint with Biome and apply the safe fixes |
 | `npm run format` | Format with Biome |
 | `npm run check` | Check linting, formatting and import order with Biome, then type-check with `tsc --noEmit`. Biome warnings fail it like errors; an explicit `any` is reported without failing it |
@@ -31,6 +31,32 @@ The CI workflow (`.github/workflows/ci.yml`) runs `npm ci` and `npm run ci` on e
 ### Editor setup
 
 TypeScript 7 no longer ships `tsserver`, so an editor that loads the project's TypeScript through it reports false errors such as "Cannot find name 'Promise'". Configure the editor to start `npx tsc --lsp --stdio` from the repository root as its TypeScript language server instead: it runs the project's TypeScript 7. The equivalent VS Code setting has not been checked.
+
+### Upgrading Biome
+
+`npm run lint` and `npm run check` fail on Biome errors and warnings, not on infos. A recommended rule whose default severity is info fails them only once `biome.json` sets it to `"error"`, and a Biome release can add such rules. After upgrading `@biomejs/biome`, run this from the repository root. It takes the rule names from `node_modules/@biomejs/biome/configuration_schema.json`, runs `biome explain <rule>` on each (about half a minute in all), and prints the rules outside the nursery group that it shows as "This rule is recommended" with "Default severity: info" and that `biome.json` does not configure yet. It fails when no rule matches, which means the wording of `biome explain` changed:
+
+```bash
+node -e '
+const { execFileSync } = require("node:child_process");
+const { $defs } = require("./node_modules/@biomejs/biome/configuration_schema.json");
+const { rules } = require("./biome.json").linter;
+let matched = 0;
+for (const group of Object.keys($defs.Rules.properties)) {
+  if (["nursery", "preset", "recommended"].includes(group)) continue;
+  for (const rule of Object.keys($defs[group[0].toUpperCase() + group.slice(1)].properties)) {
+    if (rule === "preset" || rule === "recommended") continue;
+    const text = execFileSync("node_modules/.bin/biome", ["explain", rule], { encoding: "utf8" });
+    if (!text.includes("Default severity: info") || !text.includes("This rule is recommended")) continue;
+    matched++;
+    if (!rules[group]?.[rule]) console.log(`${group}.${rule}`);
+  }
+}
+if (matched === 0) throw new Error("No rule matched: check the output of biome explain");
+'
+```
+
+Set each printed rule to `"error"` under its group in `linter.rules` of `biome.json`, then run `npm run check` and fix what it reports. Nursery rules are left out: `biome explain` marks some of them as recommended, but the `recommended` preset does not turn them on. Do not give a whole group a severity, such as `"style": "error"`: that also turns on the group's rules that are not recommended.
 
 ## Releasing
 
