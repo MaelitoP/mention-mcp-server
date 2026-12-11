@@ -279,24 +279,56 @@ describe("MentionAPIClient", () => {
       }
     );
 
-    it("should log a timeout while reading an error body as a timeout", async () => {
-      const timeout = new DOMException("The operation was aborted due to timeout", "TimeoutError");
-      mockFetch.mockResolvedValue(
-        new Response(new ReadableStream({ start: (controller) => controller.error(timeout) }), {
-          status: 500,
-          statusText: "Internal Server Error",
-        })
-      );
+    const timeout = new DOMException("The operation was aborted due to timeout", "TimeoutError");
 
-      await expect(client.makeRequest("/test")).rejects.toThrow(
-        new MentionApiError("HTTP 500: Internal Server Error", { status: 500, cause: timeout })
-      );
-      expect(logError).toHaveBeenCalledExactlyOnceWith(
-        "Mention API request timed out while reading the error response",
-        timeout,
-        expect.objectContaining({ endpoint: "/test", status: 500, timeout: 5000 })
-      );
-    });
+    it.each([
+      {
+        status: 401,
+        statusText: "Unauthorized",
+        error: new MentionApiError("Invalid API key", { status: 401, cause: timeout }),
+      },
+      {
+        status: 403,
+        statusText: "Forbidden",
+        error: new MentionApiError("Access denied (timed out reading the error details)", {
+          status: 403,
+          cause: timeout,
+        }),
+      },
+      {
+        status: 429,
+        statusText: "Too Many Requests",
+        error: new MentionApiError("Rate limit exceeded - please try again later", {
+          status: 429,
+          cause: timeout,
+        }),
+      },
+      {
+        status: 500,
+        statusText: "Internal Server Error",
+        error: new MentionApiError(
+          "HTTP 500: Internal Server Error (timed out reading the error details)",
+          { status: 500, cause: timeout }
+        ),
+      },
+    ])(
+      "should describe a $status whose error body timed out",
+      async ({ status, statusText, error }) => {
+        mockFetch.mockResolvedValue(
+          new Response(new ReadableStream({ start: (controller) => controller.error(timeout) }), {
+            status,
+            statusText,
+          })
+        );
+
+        await expect(client.makeRequest("/test")).rejects.toThrow(error);
+        expect(logError).toHaveBeenCalledExactlyOnceWith(
+          "Mention API request timed out while reading the error response",
+          timeout,
+          expect.objectContaining({ endpoint: "/test", status, timeout: 5000 })
+        );
+      }
+    );
 
     it("should describe a 200 whose body is not JSON as an unexpected response", async () => {
       mockFetch.mockResolvedValue(
