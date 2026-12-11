@@ -29,6 +29,7 @@ export function registerGetAccountTool(server: McpServer, apiClient: MentionAPIC
         apiClient.makeRequest("/app/data", { signal }),
       ]);
       const { account } = parseResponse(AccountDetailsResponseSchema, rawAccount, "account");
+      apiClient.cacheAccountId(account.id);
       const appData = parseResponse(
         AppDataResponseSchema,
         rawAppData,

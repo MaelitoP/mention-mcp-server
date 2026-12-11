@@ -262,13 +262,19 @@ export class MentionAPIClient {
     return this.pendingAccountId;
   }
 
+  cacheAccountId(accountId: string): void {
+    if (accountId === "") {
+      return;
+    }
+    this.cachedAccountId = accountId;
+    this.accountCacheExpiry = Date.now() + this.accountCacheTTL;
+  }
+
   private async fetchAccountId(): Promise<string> {
-    const now = Date.now();
     const rawData = await this.makeRequest("/accounts/me");
     const { account } = parseResponse(AccountResponseSchema, rawData, "account");
 
-    this.cachedAccountId = account.id;
-    this.accountCacheExpiry = now + this.accountCacheTTL;
+    this.cacheAccountId(account.id);
 
     logDebug("Account id retrieved and cached", { accountId: account.id });
     return account.id;
