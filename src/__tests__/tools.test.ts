@@ -206,6 +206,29 @@ describe("MCP server", () => {
       );
     });
 
+    it("should publish search_mentions from and to patterns that reject T24:00:00 and more than 3 fractional digits", async () => {
+      const { tools } = await client.listTools();
+      const searchMentions = tools.find((t) => t.name === "search_mentions");
+      const matching = (value: string) =>
+        expect.toSatisfy((pattern: string) => new RegExp(pattern).test(value));
+
+      for (const param of ["from", "to"]) {
+        const path = `properties.${param}.pattern`;
+        expect(searchMentions?.inputSchema).toHaveProperty(
+          path,
+          matching("2026-11-01T08:00:00.1Z")
+        );
+        expect(searchMentions?.inputSchema).not.toHaveProperty(
+          path,
+          matching("2026-11-01T24:00:00Z")
+        );
+        expect(searchMentions?.inputSchema).not.toHaveProperty(
+          path,
+          matching("2026-11-01T00:00:00.0001Z")
+        );
+      }
+    });
+
     it.each([
       { name: "create_alert", schema: CreateAlertArgsSchema },
       { name: "update_alert", schema: UpdateAlertArgsSchema },
@@ -2418,7 +2441,7 @@ describe("MCP server", () => {
     });
 
     const mentionsDateTimeError =
-      "Expected a date (2026-11-01) or a date-time with Z or an offset (2026-11-01T08:00:00+01:00), in the years 1000 to 2999, with a time from 00:00:00 to 23:59:59 and an offset from -23:59 to +23:59";
+      "Expected a date (2026-11-01) or a date-time with Z or an offset (2026-11-01T08:00:00+01:00), in the years 1000 to 2999, with a time from 00:00:00 to 23:59:59, optional fractional seconds of up to 3 digits and an offset from -23:59 to +23:59";
 
     it("should reject a date-time without Z or an offset", async () => {
       const result = await callTool("search_mentions", {
@@ -2476,6 +2499,10 @@ describe("MCP server", () => {
       [{ to: "2026-11-01T08:00:00+05:60" }, `to: ${mentionsDateTimeError}`],
       [{ to: "9999-12-31" }, `to: ${mentionsDateTimeError}`],
       [{ from: "0999-12-31" }, `from: ${mentionsDateTimeError}`],
+      [
+        { from: "2026-11-01T00:00:00.0001Z", to: "2026-11-01T00:00:00.001Z" },
+        `from: ${mentionsDateTimeError}`,
+      ],
     ])("should reject %j", async (args, message) => {
       const result = await callTool("search_mentions", { alert_id: "2000001", ...args });
 
@@ -2752,7 +2779,7 @@ describe("MCP server", () => {
     it.each([
       ["2026-11-01", "2026-11-01", "2026-11-01"],
       ["2026-11-01T23:59:59Z", "2026-11-01T00:00:00Z", "2026-11-01"],
-      ["2026-11-01T08:30:15.123Z", "2026-11-01T08:30:15.123Z", "2026-11-01"],
+      ["2026-11-01T08:30:15.1234567Z", "2026-11-01T08:30:15.1Z", "2026-11-01"],
       ["2024-02-29", "2024-02-29", "2024-02-29"],
       ["2026-11-10T12:00:00", "2026-11-10T08:00:00", "2026-11-10"],
     ])("should send from %j and to %j as the whole day %s", async (from, to, day) => {
@@ -2771,7 +2798,7 @@ describe("MCP server", () => {
     });
 
     const statsDateTimeError =
-      "Expected a date (2026-11-01) or a date-time (2026-11-01T08:00:00), optionally ending in Z, in the years 1000 to 2999, with a time from 00:00:00 to 23:59:59";
+      "Expected a date (2026-11-01) or a date-time (2026-11-01T08:00:00) with optional fractional seconds and an optional trailing Z, in the years 1000 to 2999, with a time from 00:00:00 to 23:59:59";
 
     it("should reject a date-time with an offset", async () => {
       const result = await callTool("get_alert_stats", {
