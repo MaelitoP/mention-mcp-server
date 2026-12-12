@@ -239,9 +239,16 @@ export function errorReason(body: unknown): string | undefined {
     : undefined;
 }
 
+function isUnderPathname(pathname: string, basePathname: string): boolean {
+  return (
+    basePathname === "/" || pathname === basePathname || pathname.startsWith(`${basePathname}/`)
+  );
+}
+
 export class MentionApiClient {
   private readonly config: Config;
   private readonly apiOrigin: string;
+  private readonly apiPathname: string;
   private readonly userAgent: string;
   private cachedAccountId: string | null = null;
   private accountCacheExpiry = 0;
@@ -250,7 +257,9 @@ export class MentionApiClient {
 
   constructor(config: Config, serverVersion: string) {
     this.config = config;
-    this.apiOrigin = new URL(config.apiBaseUrl).origin;
+    const { origin, pathname } = new URL(config.apiBaseUrl);
+    this.apiOrigin = origin;
+    this.apiPathname = pathname;
     this.userAgent = `mention-mcp-server/${serverVersion}`;
   }
 
@@ -259,11 +268,13 @@ export class MentionApiClient {
     options: { method?: "GET" | "POST" | "PUT"; body?: string; signal?: AbortSignal } = {}
   ): Promise<unknown> {
     const url = `${this.config.apiBaseUrl}${endpoint}`;
-    const requestOrigin = URL.canParse(url) ? new URL(url).origin : null;
-    if (requestOrigin !== this.apiOrigin) {
-      throw new Error(
-        `Endpoint ${JSON.stringify(endpoint)} does not stay on the API base URL's origin`
-      );
+    const parsedUrl = URL.canParse(url) ? new URL(url) : null;
+    if (
+      !parsedUrl ||
+      parsedUrl.origin !== this.apiOrigin ||
+      !isUnderPathname(parsedUrl.pathname, this.apiPathname)
+    ) {
+      throw new Error(`Endpoint ${JSON.stringify(endpoint)} does not stay under the API base URL`);
     }
     const requestId = Math.random().toString(36).substring(7);
     const method = options.method ?? "GET";

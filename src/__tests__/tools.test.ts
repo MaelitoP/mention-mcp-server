@@ -509,7 +509,7 @@ describe("MCP server", () => {
 
     it("should fail create_alert without the note when makeRequest throws before sending the request", async () => {
       const message =
-        'Endpoint "/accounts/test-account/alerts" does not stay on the API base URL\'s origin';
+        'Endpoint "/accounts/test-account/alerts" does not stay under the API base URL';
       mockApiClient.makeRequest.mockRejectedValue(new Error(message));
 
       const result = await callTool("create_alert", createArgs);
