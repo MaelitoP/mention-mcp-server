@@ -18,6 +18,7 @@ import {
 } from "../types.js";
 
 const MAX_QUERY_SUMMARY_LENGTH = 100;
+const MAX_NAMED_LEFT_OUT_ALERTS = 10;
 
 function formatKeyword(keyword: string) {
   const collapsed = keyword.replace(/\s+/g, " ");
@@ -60,11 +61,14 @@ function compactAlert(alert: ListedAlert) {
 
 function parseAlerts(items: unknown[]) {
   const alerts: ListedAlert[] = [];
-  const leftOut: string[] = [];
+  const named: string[] = [];
   for (const [index, item] of items.entries()) {
     const result = safeParseAbortEarly(ListedAlertSchema, item);
     if (result.success) {
       alerts.push(result.data);
+      continue;
+    }
+    if (named.length === MAX_NAMED_LEFT_OUT_ALERTS) {
       continue;
     }
     const id = AlertIdSchema.safeParse(item).data?.id;
@@ -77,9 +81,13 @@ function parseAlerts(items: unknown[]) {
       alert: label,
       id: idForLog(rawId),
     });
-    leftOut.push(withFirstIssuePath(label, result.error));
+    named.push(withFirstIssuePath(label, result.error));
   }
-  return { alerts, leftOut };
+  const others = items.length - alerts.length - named.length;
+  if (others > 0) {
+    logWarn("More unexpected alerts in a Mention API alert list", undefined, { count: others });
+  }
+  return { alerts, named, others };
 }
 
 async function fetchAlerts(
@@ -105,7 +113,7 @@ export function registerListAlertsTool(server: McpServer, apiClient: MentionAPIC
     "list_alerts",
     {
       title: "List Alerts",
-      description: `List the account's alerts. Each alert has id, name, group_id, paused, query, sources, languages and quota_used; a field that is missing, empty, false or zero is left out. query is a one-line summary cut at ${MAX_QUERY_SUMMARY_LENGTH} characters: an advanced alert's query string, or a basic alert's included, required and excluded keywords. get_alert returns an alert's untruncated query and its settings. An alert that the Mention API returns in an unexpected shape is left out and named in a note before the result, by id or by its position on that page of the Mention API response; get_alert fails on it too. When the result has a cursor, more alerts remain: pass it back as cursor, with the same limit if one was given, to get the following page.`,
+      description: `List the account's alerts. Each alert has id, name, group_id, paused, query, sources, languages and quota_used; a field that is missing, empty, false or zero is left out. query is a one-line summary cut at ${MAX_QUERY_SUMMARY_LENGTH} characters: an advanced alert's query string, or a basic alert's included, required and excluded keywords. get_alert returns an alert's untruncated query and its settings. An alert that the Mention API returns in an unexpected shape is left out and named in a note before the result, by id or by its position on that page of the Mention API response; get_alert fails on it too. After the first ${MAX_NAMED_LEFT_OUT_ALERTS}, the note gives only the number of the other alerts left out. When the result has a cursor, more alerts remain: pass it back as cursor, with the same limit if one was given, to get the following page.`,
       inputSchema: ListAlertsArgsSchema,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
@@ -124,14 +132,15 @@ export function registerListAlertsTool(server: McpServer, apiClient: MentionAPIC
         { what: "alert list", endpoint }
       );
 
-      const { alerts, leftOut } = parseAlerts(data.alerts);
+      const { alerts, named, others } = parseAlerts(data.alerts);
+      const leftOut = others > 0 ? [...named, `and ${others} more`] : named;
 
       logInfo("Alerts listed", {
         accountId,
         limit,
         cursor,
         count: alerts.length,
-        leftOut: leftOut.length,
+        leftOut: named.length + others,
       });
 
       const result = {
