@@ -22,7 +22,7 @@ function serialize(time: string, level: Level, msg: string, fields: Fields) {
       level,
       msg,
       error: fields.error,
-      serializationError: errorText(error),
+      serializationError: stringForLog(errorText(error)),
     });
   }
 }
@@ -97,8 +97,16 @@ function summarizeError(error: unknown, depth: number): Record<string, unknown> 
       error instanceof AggregateError && Array.isArray(error.errors)
         ? describeErrors(error.errors)
         : undefined,
-    cause: summarizeError(error.cause, depth + 1),
+    cause: summarizeCause(error, depth),
   };
+}
+
+function summarizeCause(error: Error, depth: number) {
+  try {
+    return summarizeError(error.cause, depth + 1);
+  } catch {
+    return UNREADABLE;
+  }
 }
 
 function valueForLog(value: unknown): unknown {

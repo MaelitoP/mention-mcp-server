@@ -86,6 +86,16 @@ describe("Logger", () => {
   const listingItself = new AggregateError([], "retrying");
   listingItself.errors.push(listingItself);
 
+  const withThrowingGetter = <T extends object>(target: T, property: string) =>
+    Object.defineProperty(target, property, {
+      get() {
+        throw new Error(`${property} cannot be read`);
+      },
+    });
+
+  const { proxy: revoked, revoke } = Proxy.revocable(new Error("boom"), {});
+  revoke();
+
   it.each([
     {
       label: "a fetch failure",
@@ -141,6 +151,21 @@ describe("Logger", () => {
       cause: Object.assign(new AggregateError([], "retrying"), { errors: null }),
       logged: { name: "AggregateError", message: "retrying" },
     },
+    {
+      label: "an error with a throwing message getter",
+      cause: withThrowingGetter(new Error("boom"), "message"),
+      logged: { unreadable: true },
+    },
+    {
+      label: "an aggregate error whose error has a throwing name getter",
+      cause: new AggregateError([withThrowingGetter(new Error("boom"), "name")], ""),
+      logged: { unreadable: true },
+    },
+    {
+      label: "a fetch failure whose cause is a revoked proxy",
+      cause: new TypeError("fetch failed", { cause: revoked }),
+      logged: { name: "TypeError", message: "fetch failed", cause: { unreadable: true } },
+    },
     { label: "a string", cause: "Bearer test-api-key", logged: { type: "string" } },
     { label: "a circular object", cause: circular, logged: { type: "object" } },
   ])("should log the cause of an error when it is $label", ({ cause, logged }) => {
@@ -171,9 +196,19 @@ describe("Logger", () => {
     new Error("retrying")
   );
 
+  const fiveCausesDeepUnreadable = [1, 2, 3, 4, 5].reduce(
+    (cause) => new Error("retrying", { cause }),
+    withThrowingGetter(new Error("retrying"), "cause")
+  );
+
   it.each([
     { label: "loops", error: looping, cut: { truncated: true } },
     { label: "ends at the fifth cause", error: fiveCausesDeep, cut: undefined },
+    {
+      label: "has a fifth cause whose cause getter throws",
+      error: fiveCausesDeepUnreadable,
+      cut: { unreadable: true },
+    },
   ])(
     "should log five levels of causes and mark a cut only when the chain $label",
     ({ error, cut }) => {
@@ -187,13 +222,6 @@ describe("Logger", () => {
       );
     }
   );
-
-  const withThrowingGetter = <T extends object>(target: T, property: string) =>
-    Object.defineProperty(target, property, {
-      get() {
-        throw new Error(`${property} cannot be read`);
-      },
-    });
 
   it.each([
     {
@@ -209,14 +237,12 @@ describe("Logger", () => {
     {
       label: "an error with a throwing cause getter",
       error: withThrowingGetter(new Error("Request failed"), "cause"),
-      logged: { unreadable: true },
-    },
-    {
-      label: "an error whose cause has a throwing message getter",
-      error: new Error("Request failed", {
-        cause: withThrowingGetter(new Error("boom"), "message"),
-      }),
-      logged: { unreadable: true },
+      logged: {
+        name: "Error",
+        message: "Request failed",
+        stack: expect.any(String),
+        cause: { unreadable: true },
+      },
     },
     {
       label: "an aggregate error with a throwing errors getter",
@@ -407,6 +433,15 @@ describe("Logger", () => {
         },
       },
       serializationError: "object",
+    },
+    {
+      label: "throws a string of more than 2000 characters",
+      context: {
+        get endpoint() {
+          throw "x".repeat(2001);
+        },
+      },
+      serializationError: `${"x".repeat(2000)}… [truncated]`,
     },
   ])(
     "should keep the message and error and replace the context with serializationError when the context $label",
