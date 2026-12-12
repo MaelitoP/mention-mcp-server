@@ -10,7 +10,15 @@ function serialize(time: string, level: Level, msg: string, fields: Record<strin
   try {
     return JSON.stringify({ time, level, msg, ...fields });
   } catch (error) {
-    return JSON.stringify({ time, level, msg, serializationError: String(error) });
+    return JSON.stringify({ time, level, msg, serializationError: errorText(error) });
+  }
+}
+
+function errorText(error: unknown) {
+  try {
+    return String(error);
+  } catch {
+    return typeof error;
   }
 }
 
@@ -26,6 +34,8 @@ function write(level: Level, msg: string, fields: Record<string, unknown>) {
 const MAX_CAUSE_DEPTH = 5;
 const MAX_AGGREGATED_ERRORS = 3;
 const TRUNCATED = { truncated: true } as const;
+const UNREADABLE = { unreadable: true } as const;
+const MAX_LOGGED_JSON_LENGTH = 2000;
 
 function describeError(error: unknown) {
   // Only the type of a non-Error value: it can hold secrets, or cycles that would void the whole entry.
@@ -64,11 +74,28 @@ function summarizeError(error: unknown, depth: number): Record<string, unknown> 
   };
 }
 
+function valueForLog(value: unknown): unknown {
+  const json = JSON.stringify(value);
+  if (json === undefined) {
+    return undefined;
+  }
+  return json.length > MAX_LOGGED_JSON_LENGTH
+    ? { ...TRUNCATED, length: json.length, json: json.slice(0, MAX_LOGGED_JSON_LENGTH) }
+    : JSON.parse(json);
+}
+
+function errorForLog(error: unknown) {
+  try {
+    return error instanceof Error
+      ? { ...summarizeError(error, 0), stack: error.stack }
+      : valueForLog(error);
+  } catch {
+    return UNREADABLE;
+  }
+}
+
 export function logError(message: string, error?: unknown, context?: Record<string, unknown>) {
-  write("error", message, {
-    context,
-    error: error instanceof Error ? { ...summarizeError(error, 0), stack: error.stack } : error,
-  });
+  write("error", message, { context, error: errorForLog(error) });
 }
 
 export function logInfo(message: string, context?: Record<string, unknown>) {

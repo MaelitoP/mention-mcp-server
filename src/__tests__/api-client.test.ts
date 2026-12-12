@@ -254,6 +254,11 @@ describe("MentionAPIClient", () => {
       );
 
       await expect(client.makeRequest("/test")).rejects.toThrow(error);
+      expect(logError).toHaveBeenCalledExactlyOnceWith(
+        "API response error",
+        body,
+        expect.objectContaining({ endpoint: "/test", status })
+      );
     });
 
     it("should handle 429 rate limit error properly", async () => {

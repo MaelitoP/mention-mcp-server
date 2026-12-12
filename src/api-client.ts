@@ -168,12 +168,11 @@ export class MentionAPIClient {
         try {
           rawErrorData = await response.json();
           isJson = true;
-          logError("API response error", {
+          logError("API response error", rawErrorData, {
             requestId,
             endpoint,
             status: response.status,
             statusText: response.statusText,
-            responseBody: rawErrorData,
           });
         } catch (readError) {
           if (options.signal?.aborted) {
