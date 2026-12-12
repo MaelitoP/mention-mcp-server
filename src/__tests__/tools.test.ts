@@ -2742,23 +2742,22 @@ describe("MCP server", () => {
     });
 
     it.each([
-      ["2026-11-01", "2026-11-01T00:00:00.0", "2026-11-01T23:59:59.0"],
-      ["2026-11-01T00:00:00Z", "2026-11-01T00:00:00.0", "2026-11-01T00:00:00.0"],
-      ["2026-11-01T08:30:15.123Z", "2026-11-01T08:30:15.0", "2026-11-01T08:30:15.0"],
-      ["2024-02-29", "2024-02-29T00:00:00.0", "2024-02-29T23:59:59.0"],
-      ["2026-11-01T23:59:59Z", "2026-11-01T23:59:59.0", "2026-11-01T23:59:59.0"],
-    ])("should send %j as from %j and as to %j", async (input, from, to) => {
+      ["2026-11-01", "2026-11-01", "2026-11-01"],
+      ["2026-11-01T23:59:59Z", "2026-11-01T00:00:00Z", "2026-11-01"],
+      ["2026-11-01T08:30:15.123Z", "2026-11-01T08:30:15.123Z", "2026-11-01"],
+      ["2024-02-29", "2024-02-29", "2024-02-29"],
+      ["2026-11-10T12:00:00", "2026-11-10T08:00:00", "2026-11-10"],
+    ])("should send from %j and to %j as the whole day %s", async (from, to, day) => {
       mockApiClient.makeRequest.mockResolvedValue(oneAlertStats);
 
-      await callTool("get_alert_stats", {
-        alerts: ["2000123"],
-        from: input,
-        to: input,
-        interval: "P1D",
-      });
+      await callTool("get_alert_stats", { alerts: ["2000123"], from, to, interval: "P1D" });
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
-        `/accounts/test-account/stats?alerts%5B%5D=2000123&${new URLSearchParams({ from, to, interval: "P1D" })}`,
+        `/accounts/test-account/stats?alerts%5B%5D=2000123&${new URLSearchParams({
+          from: `${day}T00:00:00.0`,
+          to: `${day}T23:59:59.0`,
+          interval: "P1D",
+        })}`,
         { signal: anySignal }
       );
     });
@@ -2809,7 +2808,7 @@ describe("MCP server", () => {
     });
 
     it.each([
-      [{ from: "2026-11-10T12:00:00", to: "2026-11-10T08:00:00" }, "from cannot be after to"],
+      [{ from: "2026-11-11T00:00:00", to: "2026-11-10T23:59:59" }, "from cannot be after to"],
       [
         { from: "2026-11-31T08:00:00", to: "2026-11-15" },
         "from: Expected a date that exists in the calendar, with a month from 01 to 12 and a day within that month",
