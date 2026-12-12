@@ -91,18 +91,15 @@ function withoutRangeEndBucket(
 
 function parseRequestedStats(
   data: unknown,
-  { alerts, endpoint }: { alerts: readonly string[]; endpoint: string }
+  { alerts, endpoint, partial }: { alerts: readonly string[]; endpoint: string; partial: boolean }
 ) {
-  const response = parseResponse(StatsAlertIdsResponseSchema, data, {
-    what: "stats response",
-    endpoint,
-  });
+  const context = { what: "stats response", endpoint, partial };
+  const response = parseResponse(StatsAlertIdsResponseSchema, data, context);
   // The schema has rejected any key that is not an alert id, so the error can name this one.
   const unrequestedAlertId = Object.keys(response.stats).find((key) => !alerts.includes(key));
   if (unrequestedAlertId !== undefined) {
     logError("Unexpected Mention API response", undefined, {
-      what: "stats response",
-      endpoint,
+      ...context,
       returnedAlertId: unrequestedAlertId,
     });
     throw new MentionApiError(
@@ -111,11 +108,7 @@ function parseRequestedStats(
   }
   const missingAlertId = alerts.find((alertId) => !Object.hasOwn(response.stats, alertId));
   if (missingAlertId !== undefined) {
-    logError("Unexpected Mention API response", undefined, {
-      what: "stats response",
-      endpoint,
-      missingAlertId,
-    });
+    logError("Unexpected Mention API response", undefined, { ...context, missingAlertId });
     throw new MentionApiError(
       `The Mention API returned no statistics for alert ${missingAlertId}, which is in alerts`
     );
@@ -201,10 +194,10 @@ export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionA
       const path = apiPath`/accounts/${accountId}/stats`;
       const endpoint = `${path}?${searchParams}`;
 
-      const response = parseRequestedStats(
-        await apiClient.makeRequest(endpoint, { signal: ctx.mcpReq.signal }),
-        { alerts: args.alerts, endpoint }
-      );
+      const body = await apiClient.makeRequest(endpoint, { signal: ctx.mcpReq.signal });
+      const partial =
+        typeof body === "object" && body !== null && "partial" in body && body.partial === true;
+      const response = parseRequestedStats(body, { alerts: args.alerts, endpoint, partial });
       const data = rangeEnd === undefined ? response : withoutRangeEndBucket(response, rangeEnd);
 
       logInfo("Alert statistics fetched successfully", {
@@ -213,7 +206,7 @@ export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionA
         endpoint,
         from,
         to,
-        partial: response.partial === true,
+        partial,
       });
 
       return {
