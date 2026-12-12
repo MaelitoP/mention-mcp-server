@@ -77,7 +77,7 @@ export function parseResponse<T>(
 
 export function withFirstIssuePath(text: string, error: ZodError): string {
   const path = error.issues[0]?.path.map(String).join(".");
-  return path ? `${text} (${path})` : text;
+  return path ? `${text} (${singleSpaced(path)})` : text;
 }
 
 const MAX_ERROR_TEXT_LENGTH = 2000;
@@ -192,7 +192,7 @@ function* reasonLines(body: unknown): Generator<string> {
 }
 
 function singleSpaced(text: string): string {
-  return text.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ");
+  return text.replace(/[\s\p{Cc}\p{Cf}\p{Cs}\p{Variation_Selector}]+/gu, " ");
 }
 
 export function errorReason(body: unknown): string | undefined {
@@ -336,7 +336,7 @@ export class MentionAPIClient {
         throw new MentionApiError(
           reason
             ? `Mention API Error (HTTP ${response.status}): ${reason}`
-            : `${statusLine} - ${singleSpaced(capped(jsonText(rawErrorData)))}`,
+            : `${statusLine} - ${capped(singleSpaced(jsonText(rawErrorData)))}`,
           { status: response.status }
         );
       }
@@ -382,7 +382,7 @@ export class MentionAPIClient {
         throw requestError("Request cancelled");
       }
 
-      const errorMsg = `Network request failed: ${capped(thrownErrorText(error))}`;
+      const errorMsg = `Network request failed: ${capped(singleSpaced(thrownErrorText(error)).trim())}`;
       logError(errorMsg, error, { requestId, endpoint, status });
       throw requestError(errorMsg);
     }
