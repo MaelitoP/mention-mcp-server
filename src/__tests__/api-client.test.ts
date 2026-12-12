@@ -332,6 +332,18 @@ describe("MentionApiClient", () => {
         ),
       },
       {
+        label:
+          "a 400 whose message has default-ignorable code points that are not format characters or variation selectors",
+        status: 400,
+        body: {
+          message:
+            "a\u{34f}b\u{115f}c\u{17b4}d\u{2065}e\u{3164}f\u{ffa0}g\u{fff8}h\u{e0000}i\u{e001f}j\u{e0080}k\u{e0fff}l",
+        },
+        error: new MentionApiError("Mention API Error (HTTP 400): a b c d e f g h i j k l", {
+          status: 400,
+        }),
+      },
+      {
         label: "a 400 whose message is above the cap, on several lines and cut within an emoji",
         status: 400,
         body: { message: `\n First line\r\n\tsecond line\n${"x".repeat(1976)}😀 end` },
@@ -809,17 +821,17 @@ describe("MentionApiClient", () => {
       {
         label: "an error whose name getter throws",
         networkError: throwingOn("name"),
-        reason: "terminated",
+        message: "Network request failed: terminated",
       },
       {
         label: "an error whose message getter throws",
         networkError: throwingOn("message"),
-        reason: "(unreadable error)",
+        message: "Network request failed: (unreadable error)",
       },
       {
         label: "a value without a string form",
         networkError: Object.create(null),
-        reason: "(unreadable error)",
+        message: "Network request failed: (unreadable error)",
       },
       {
         label: "a proxy whose prototype cannot be read",
@@ -828,28 +840,33 @@ describe("MentionApiClient", () => {
             throw new Error("prototype cannot be read");
           },
         }),
-        reason: "(unreadable error)",
+        message: "Network request failed: (unreadable error)",
       },
       {
         label: "a message above the cap",
         networkError: new TypeError("m".repeat(1_000_000)),
-        reason: `${"m".repeat(2000)}… [truncated]`,
+        message: `Network request failed: ${"m".repeat(2000)}… [truncated]`,
       },
       {
         label:
           "a message with line breaks, control and format characters, above the cap until cleaned",
         networkError: new TypeError(`\u202efetch\u2028\u001b[31mfailed${"\u200b".repeat(2000)}`),
-        reason: "fetch [31mfailed",
+        message: "Network request failed: fetch [31mfailed",
       },
-    ])("should report and log a network failure with $label", async ({ networkError, reason }) => {
+      {
+        label: "a message that cleaning empties",
+        networkError: new TypeError(" \u{200b}\u{3164}\n"),
+        message: "Network request failed",
+      },
+    ])("should report and log a network failure with $label", async ({ networkError, message }) => {
       mockFetch.mockRejectedValue(networkError);
       const sameError = expect.toSatisfy((value: unknown) => value === networkError);
 
       await expect(client.makeRequest("/test")).rejects.toThrow(
-        new MentionApiNoResponseError(`Network request failed: ${reason}`, { cause: sameError })
+        new MentionApiNoResponseError(message, { cause: sameError })
       );
       expect(logError).toHaveBeenCalledExactlyOnceWith(
-        `Network request failed: ${reason}`,
+        message,
         sameError,
         expect.objectContaining({ endpoint: "/test", status: undefined })
       );
