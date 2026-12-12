@@ -543,6 +543,7 @@ describe("MCP server", () => {
         error: "The Mention API returned an unexpected stats response (stats)",
         what: "stats response",
         endpoint: statsEndpoint,
+        partial: false,
       },
       {
         name: "an alert id with digits and other characters in the stats of get_alert_stats",
@@ -552,6 +553,7 @@ describe("MCP server", () => {
         error: "The Mention API returned an unexpected stats response (stats)",
         what: "stats response",
         endpoint: statsEndpoint,
+        partial: false,
       },
       {
         name: "__proto__ as an alert id in the stats of get_alert_stats",
@@ -561,6 +563,7 @@ describe("MCP server", () => {
         error: "The Mention API returned an unexpected stats response (stats)",
         what: "stats response",
         endpoint: statsEndpoint,
+        partial: false,
       },
       {
         name: "a null entry in the stats of get_alert_stats",
@@ -570,6 +573,7 @@ describe("MCP server", () => {
         error: "The Mention API returned an unexpected stats response (stats)",
         what: "stats response",
         endpoint: statsEndpoint,
+        partial: false,
       },
       {
         name: "an array entry in the stats of get_alert_stats",
@@ -579,6 +583,7 @@ describe("MCP server", () => {
         error: "The Mention API returned an unexpected stats response (stats)",
         what: "stats response",
         endpoint: statsEndpoint,
+        partial: false,
       },
       {
         name: "an alert_id beyond Number.MAX_SAFE_INTEGER in an entry of get_alert_stats",
@@ -589,6 +594,7 @@ describe("MCP server", () => {
           "The Mention API returned an unexpected stats response (stats.9007199254740992.alert_id)",
         what: "stats response",
         endpoint: statsEndpoint.replace(alert.id, "9007199254740992"),
+        partial: false,
       },
       {
         name: "a null alert_id in an entry of get_alert_stats",
@@ -598,6 +604,7 @@ describe("MCP server", () => {
         error: `The Mention API returned an unexpected stats response (stats.${alert.id}.alert_id)`,
         what: "stats response",
         endpoint: statsEndpoint,
+        partial: false,
       },
       {
         name: "an alert_id other than its key in an entry of get_alert_stats",
@@ -607,6 +614,7 @@ describe("MCP server", () => {
         error: `The Mention API returned an unexpected stats response (stats.${alert.id}.alert_id)`,
         what: "stats response",
         endpoint: statsEndpoint,
+        partial: false,
       },
       {
         name: "an empty body of get_alert_stats",
@@ -616,6 +624,7 @@ describe("MCP server", () => {
         error: "The Mention API returned an unexpected stats response",
         what: "stats response",
         endpoint: statsEndpoint,
+        partial: false,
       },
       {
         name: "a response of get_alert_stats without stats",
@@ -625,6 +634,17 @@ describe("MCP server", () => {
         error: "The Mention API returned an unexpected stats response (stats)",
         what: "stats response",
         endpoint: statsEndpoint,
+        partial: false,
+      },
+      {
+        name: "an empty stats array of a partial get_alert_stats response",
+        tool: "get_alert_stats",
+        args: statsArgs,
+        response: { stats: [], partial: true },
+        error: "The Mention API returned an unexpected stats response (stats)",
+        what: "stats response",
+        endpoint: statsEndpoint,
+        partial: true,
       },
       {
         name: "a null stats of get_alert_stats",
@@ -634,6 +654,7 @@ describe("MCP server", () => {
         error: "The Mention API returned an unexpected stats response (stats)",
         what: "stats response",
         endpoint: statsEndpoint,
+        partial: false,
       },
       {
         name: "a string stats of get_alert_stats",
@@ -643,6 +664,7 @@ describe("MCP server", () => {
         error: "The Mention API returned an unexpected stats response (stats)",
         what: "stats response",
         endpoint: statsEndpoint,
+        partial: false,
       },
       {
         name: "a stats array of get_alert_stats whose index is in alerts",
@@ -652,6 +674,7 @@ describe("MCP server", () => {
         error: "The Mention API returned an unexpected stats response (stats)",
         what: "stats response",
         endpoint: statsEndpoint.replace(alert.id, "0"),
+        partial: false,
       },
       {
         name: "the app data of get_account",
@@ -665,7 +688,7 @@ describe("MCP server", () => {
       },
     ])(
       "should report $name as an unexpected API response and log its endpoint",
-      async ({ tool, args, response, error, what, endpoint }) => {
+      async ({ tool, args, response, error, what, endpoint, partial }) => {
         mockApiClient.makeRequest.mockResolvedValue(response);
 
         const result = await callTool(tool, args);
@@ -674,7 +697,7 @@ describe("MCP server", () => {
         expect(logError).toHaveBeenCalledExactlyOnceWith(
           "Unexpected Mention API response",
           expect.any(Array),
-          { what, endpoint }
+          { what, endpoint, partial }
         );
       }
     );
@@ -2664,23 +2687,26 @@ describe("MCP server", () => {
 
     it.each([
       {
-        case: "the stats of an alert not in alerts",
+        case: "the stats of an alert not in alerts, with a partial that is not true",
         alerts: ["2000123"],
-        stats: { "2000123": { alert_id: 2000123 }, "2000456": { alert_id: 2000456 } },
+        response: {
+          stats: { "2000123": { alert_id: 2000123 }, "2000456": { alert_id: 2000456 } },
+          partial: "true",
+        },
         error: "The Mention API returned statistics for alert 2000456, which is not in alerts",
-        logged: { returnedAlertId: "2000456" },
+        logged: { returnedAlertId: "2000456", partial: false },
       },
       {
-        case: "no stats for an alert in alerts",
+        case: "no stats for an alert in alerts, with partial: true",
         alerts: ["2000123", "2000456", "2000789"],
-        stats: { "2000456": { alert_id: 2000456 } },
+        response: { stats: { "2000456": { alert_id: 2000456 } }, partial: true },
         error: "The Mention API returned no statistics for alert 2000123, which is in alerts",
-        logged: { missingAlertId: "2000123" },
+        logged: { missingAlertId: "2000123", partial: true },
       },
     ])(
       "should fail and log when the API returns $case",
-      async ({ alerts, stats, error, logged }) => {
-        mockApiClient.makeRequest.mockResolvedValue({ stats });
+      async ({ alerts, response, error, logged }) => {
+        mockApiClient.makeRequest.mockResolvedValue(response);
 
         const result = await callTool("get_alert_stats", { alerts, ...range });
 
@@ -2723,6 +2749,7 @@ describe("MCP server", () => {
         {
           what: "stats response",
           endpoint: `/accounts/test-account/stats?alerts%5B%5D=2000123&${rangeQuery}`,
+          partial: false,
         }
       );
     });

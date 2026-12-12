@@ -54,13 +54,13 @@ export class MentionApiNoResponseError extends MentionApiError {
 export function parseResponse<T>(
   schema: ZodType<T>,
   data: unknown,
-  { what, endpoint }: { what: string; endpoint: string }
+  { what, endpoint, partial }: { what: string; endpoint: string; partial?: boolean }
 ): T {
   const result = schema.safeParse(data);
   if (result.success) {
     return result.data;
   }
-  logError("Unexpected Mention API response", result.error.issues, { what, endpoint });
+  logError("Unexpected Mention API response", result.error.issues, { what, endpoint, partial });
   throw new MentionApiError(
     withFirstIssuePath(`The Mention API returned an unexpected ${what}`, result.error),
     { cause: result.error }
