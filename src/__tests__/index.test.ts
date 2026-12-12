@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/client/stdio";
@@ -9,6 +10,21 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import packageJson from "../../package.json" with { type: "json" };
 
 const packageRoot = fileURLToPath(new URL("../..", import.meta.url));
+
+const listAlertsSession = [
+  {
+    jsonrpc: "2.0",
+    id: 1,
+    method: "initialize",
+    params: {
+      protocolVersion: "2025-11-25",
+      capabilities: {},
+      clientInfo: { name: "test-client", version: "1.0.0" },
+    },
+  },
+  { jsonrpc: "2.0", method: "notifications/initialized" },
+  { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "list_alerts", arguments: {} } },
+];
 
 describe("stdio entry point", () => {
   it.each([
@@ -81,25 +97,7 @@ describe("stdio entry point", () => {
       stdout += chunk;
     });
 
-    for (const message of [
-      {
-        jsonrpc: "2.0",
-        id: 1,
-        method: "initialize",
-        params: {
-          protocolVersion: "2025-11-25",
-          capabilities: {},
-          clientInfo: { name: "test-client", version: "1.0.0" },
-        },
-      },
-      { jsonrpc: "2.0", method: "notifications/initialized" },
-      {
-        jsonrpc: "2.0",
-        id: 2,
-        method: "tools/call",
-        params: { name: "list_alerts", arguments: {} },
-      },
-    ]) {
+    for (const message of listAlertsSession) {
       serverProcess.stdin.write(`${JSON.stringify(message)}\n`);
     }
     await requestReceived;
@@ -111,5 +109,41 @@ describe("stdio entry point", () => {
       .filter((line) => line !== "")
       .map((line) => JSON.parse(line).id);
     expect(answeredIds).toEqual([1]);
+  });
+
+  it("should answer a tool call and exit with status 0 when stdin closes after the client closed the server's stderr", async () => {
+    const serverProcess = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], {
+      cwd: packageRoot,
+      env: {
+        ...getDefaultEnvironment(),
+        MENTION_API_KEY: "test-api-key",
+        MENTION_API_BASE_URL: "http://127.0.0.1:1",
+        MENTION_READ_ONLY: "true",
+        MCP_LOG_LEVEL: "info",
+      },
+    });
+    onTestFinished(() => {
+      serverProcess.kill();
+    });
+    serverProcess.stderr.destroy();
+    const closed = once(serverProcess, "close");
+    const answeredIds: unknown[] = [];
+    const toolCallAnswered = new Promise<void>((resolve) => {
+      createInterface({ input: serverProcess.stdout }).on("line", (line) => {
+        answeredIds.push(JSON.parse(line).id);
+        if (answeredIds.includes(2)) {
+          resolve();
+        }
+      });
+    });
+
+    for (const message of listAlertsSession) {
+      serverProcess.stdin.write(`${JSON.stringify(message)}\n`);
+    }
+    await Promise.race([toolCallAnswered, closed]);
+    serverProcess.stdin.end();
+
+    expect(await closed).toEqual([0, null]);
+    expect(answeredIds).toEqual([1, 2]);
   });
 });
