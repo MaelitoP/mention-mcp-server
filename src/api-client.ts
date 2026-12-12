@@ -121,6 +121,7 @@ function errorReason(body: unknown): string | undefined {
 
 export class MentionAPIClient {
   private config: Config;
+  private readonly apiOrigin: string;
   private readonly userAgent: string;
   private cachedAccountId: string | null = null;
   private accountCacheExpiry = 0;
@@ -129,11 +130,18 @@ export class MentionAPIClient {
 
   constructor(config: Config, serverVersion: string) {
     this.config = config;
+    this.apiOrigin = new URL(config.apiBaseUrl).origin;
     this.userAgent = `mention-mcp-server/${serverVersion}`;
   }
 
   async makeRequest(endpoint: string, options: RequestInit = {}): Promise<unknown> {
     const url = `${this.config.apiBaseUrl}${endpoint}`;
+    const requestOrigin = URL.canParse(url) ? new URL(url).origin : null;
+    if (requestOrigin !== this.apiOrigin) {
+      throw new Error(
+        `Endpoint ${JSON.stringify(endpoint)} does not stay on the API base URL's origin`
+      );
+    }
     const requestId = Math.random().toString(36).substring(7);
 
     logDebug("Making API request", { requestId, endpoint, method: options.method || "GET" });

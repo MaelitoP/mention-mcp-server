@@ -53,6 +53,47 @@ describe("MentionAPIClient", () => {
     });
 
     it.each([
+      {
+        apiBaseUrl: "https://web.mention.com/api",
+        endpoint: "/accounts/me",
+        url: "https://web.mention.com/api/accounts/me",
+      },
+      {
+        apiBaseUrl: "https://Example.COM:443/api",
+        endpoint: "/accounts/me",
+        url: "https://Example.COM:443/api/accounts/me",
+      },
+    ])(
+      "should request $url for $apiBaseUrl followed by $endpoint",
+      async ({ apiBaseUrl, endpoint, url }) => {
+        mockFetch.mockResolvedValue(Response.json({}));
+
+        await new MentionAPIClient({ ...config, apiBaseUrl }, "1.2.3").makeRequest(endpoint);
+
+        expect(mockFetch).toHaveBeenCalledWith(url, expect.anything());
+      }
+    );
+
+    it.each([
+      { apiBaseUrl: "http://127.0.0.1", endpoint: ".evil.com/accounts/me" },
+      { apiBaseUrl: "http://localhost:80", endpoint: "80/x" },
+      { apiBaseUrl: "https://api.test.com", endpoint: "@evil.com/accounts/me" },
+      { apiBaseUrl: "http://localhost", endpoint: ":abc" },
+    ])(
+      "should send nothing when $apiBaseUrl followed by $endpoint is not a URL on the base URL's origin",
+      async ({ apiBaseUrl, endpoint }) => {
+        const otherClient = new MentionAPIClient({ ...config, apiBaseUrl }, "1.2.3");
+
+        await expect(otherClient.makeRequest(endpoint)).rejects.toThrow(
+          new Error(
+            `Endpoint ${JSON.stringify(endpoint)} does not stay on the API base URL's origin`
+          )
+        );
+        expect(mockFetch).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each([
       { label: "204", status: 204, body: null },
       { label: "200 with an empty body", status: 200, body: "" },
     ])("should resolve to null for a $label response", async ({ status, body }) => {
