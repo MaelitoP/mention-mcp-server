@@ -100,7 +100,7 @@ export const ListAlertsArgsSchema = z.object({
     .describe("The cursor of a previous list_alerts result, to get the following page"),
 });
 
-const ALERT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const ALERT_ID = /^\d{1,20}$/;
 
 export function isAlertId(value: string): boolean {
   return ALERT_ID.test(value);
@@ -108,7 +108,7 @@ export function isAlertId(value: string): boolean {
 
 const AlertIdParamSchema = z
   .string()
-  .regex(ALERT_ID, "Expected an alert id from list_alerts: 1 to 64 letters, digits, _ or -");
+  .regex(ALERT_ID, "Expected an alert id from list_alerts: 1 to 20 digits");
 
 const CountryCodeSchema = z
   .string()
@@ -118,7 +118,7 @@ const CountryCodeSchema = z
   );
 
 export const GetAlertArgsSchema = z.object({
-  alert_id: AlertIdParamSchema.describe("The alert ID to retrieve"),
+  alert_id: AlertIdParamSchema.describe("The alert to retrieve: an alert id from list_alerts"),
 });
 
 // Read only for display: a page or list of an unexpected shape must not fail the response.
@@ -300,7 +300,7 @@ export const CreateAlertArgsSchema = z
 
 export const UpdateAlertArgsSchema = z
   .object({
-    alert_id: AlertIdParamSchema.describe("The alert ID to update"),
+    alert_id: AlertIdParamSchema.describe("The alert to update: an alert id from list_alerts"),
     name: z.string().min(1).max(255).optional().describe("New alert name (1-255 characters)"),
     description: z
       .string()
@@ -366,7 +366,9 @@ export const UpdateAlertArgsSchema = z
   );
 
 export const SetAlertPausedArgsSchema = z.object({
-  alert_id: AlertIdParamSchema.describe("The alert ID to pause or resume"),
+  alert_id: AlertIdParamSchema.describe(
+    "The alert to pause or resume: an alert id from list_alerts"
+  ),
   paused: z.boolean().describe("true pauses the alert, false resumes it"),
 });
 
@@ -424,7 +426,9 @@ const EXCLUSIVE_MENTION_FILTERS = [
 
 export const SearchMentionsArgsSchema = z
   .object({
-    alert_id: AlertIdParamSchema.describe("The alert ID whose mentions to search"),
+    alert_id: AlertIdParamSchema.describe(
+      "The alert whose mentions to search: an alert id from list_alerts"
+    ),
     from: mentionsDateTime(0)
       .optional()
       .describe(
@@ -585,7 +589,7 @@ export const GetAlertStatsArgsSchema = z.object({
   alerts: z
     .array(AlertIdParamSchema)
     .min(1)
-    .describe("One or more alert IDs to fetch statistics for (required)"),
+    .describe("One or more alerts to fetch statistics for: alert ids from list_alerts"),
   from: statsDateTime("00:00:00")
     .optional()
     .describe(

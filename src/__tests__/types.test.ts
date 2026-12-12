@@ -76,14 +76,14 @@ describe("Schema Validation", () => {
   describe("UpdateAlertArgsSchema", () => {
     it("should validate with alert_id only", () => {
       const valid = {
-        alert_id: "alert-123",
+        alert_id: "2000123",
       };
       expect(() => UpdateAlertArgsSchema.parse(valid)).not.toThrow();
     });
 
     it("should validate with all fields", () => {
       const valid = {
-        alert_id: "alert-123",
+        alert_id: "2000123",
         name: "Updated Alert",
         included_keywords: ["updated"],
       };
@@ -98,7 +98,7 @@ describe("Schema Validation", () => {
     });
 
     it("should accept any source code", () => {
-      const valid = { alert_id: "alert-123", sources: ["instagram"] };
+      const valid = { alert_id: "2000123", sources: ["instagram"] };
       expect(UpdateAlertArgsSchema.parse(valid)).toEqual(valid);
     });
   });
@@ -112,7 +112,7 @@ describe("Schema Validation", () => {
     {
       name: "UpdateAlertArgsSchema",
       schema: UpdateAlertArgsSchema,
-      args: { alert_id: "alert-123" },
+      args: { alert_id: "2000123" },
     },
   ])("should accept 5 countries and reject 6 in $name", ({ schema, args }) => {
     const countries = ["US", "FR", "DE", "ES", "IT"];
