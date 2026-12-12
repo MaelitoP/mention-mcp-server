@@ -233,6 +233,7 @@ export class MentionAPIClient {
       status = response.status;
 
       if (!response.ok) {
+        const statusText = capped(singleSpaced(response.statusText).trim());
         let rawErrorData: unknown;
         let isJson = false;
         let readFailure: unknown;
@@ -244,7 +245,7 @@ export class MentionAPIClient {
             requestId,
             endpoint,
             status: response.status,
-            statusText: response.statusText,
+            statusText,
           });
         } catch (readError) {
           if (options.signal?.aborted) {
@@ -256,7 +257,7 @@ export class MentionAPIClient {
               requestId,
               endpoint,
               status: response.status,
-              statusText: response.statusText,
+              statusText,
               timeout: this.config.requestTimeout,
             });
           } else {
@@ -264,7 +265,7 @@ export class MentionAPIClient {
               requestId,
               endpoint,
               status: response.status,
-              statusText: response.statusText,
+              statusText,
             });
           }
         }
@@ -290,16 +291,16 @@ export class MentionAPIClient {
           });
         }
         if (!isJson) {
-          throw new MentionApiError(
-            `HTTP ${response.status}: ${response.statusText}${timeoutNote}`,
-            { status: response.status, cause: readFailure }
-          );
+          throw new MentionApiError(`HTTP ${response.status}: ${statusText}${timeoutNote}`, {
+            status: response.status,
+            cause: readFailure,
+          });
         }
 
         throw new MentionApiError(
           reason
             ? `Mention API Error (HTTP ${response.status}): ${reason}`
-            : `HTTP ${response.status}: ${response.statusText} - ${singleSpaced(capped(jsonText(rawErrorData)))}`,
+            : `HTTP ${response.status}: ${statusText} - ${singleSpaced(capped(jsonText(rawErrorData)))}`,
           { status: response.status }
         );
       }
