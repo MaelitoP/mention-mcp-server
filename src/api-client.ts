@@ -95,19 +95,23 @@ function asText(value: unknown): string {
   return typeof value === "string" ? value : jsonText(value);
 }
 
-function formErrors(node: unknown, path = "", depth = 0): { path: string; message: string }[] {
+function* formErrors(
+  node: unknown,
+  path = "",
+  depth = 0
+): Generator<{ path: string; message: string }> {
   if (!isRecord(node) || depth > MAX_FORM_DEPTH) {
-    return [];
+    return;
   }
-  const own = Array.isArray(node.errors)
-    ? node.errors.map((message: unknown) => ({ path, message: asText(message) }))
-    : [];
-  const children = isRecord(node.children)
-    ? Object.entries(node.children).flatMap(([name, child]) =>
-        formErrors(child, path ? `${path}.${name}` : name, depth + 1)
-      )
-    : [];
-  return [...own, ...children];
+  const errors: unknown[] = Array.isArray(node.errors) ? node.errors : [];
+  for (const message of errors) {
+    yield { path, message: asText(message) };
+  }
+  if (isRecord(node.children)) {
+    for (const [name, child] of Object.entries(node.children)) {
+      yield* formErrors(child, path ? `${path}.${name}` : name, depth + 1);
+    }
+  }
 }
 
 function formatBooleanError(error: unknown): string {
@@ -126,49 +130,54 @@ function formatBooleanError(error: unknown): string {
   return positions.length > 0 ? `${error.message} (at ${positions.join("; ")})` : error.message;
 }
 
-function reasonLines(body: unknown): string[] {
+function* reasonLines(body: unknown): Generator<string> {
   if (typeof body === "string") {
-    return [body];
+    yield body;
+    return;
   }
   if (!isRecord(body)) {
-    return [];
+    return;
   }
-  const booleanErrors = Array.isArray(body.boolean_errors)
-    ? body.boolean_errors.map(formatBooleanError)
-    : [];
-  const formLines = formErrors(body.form)
-    .filter(({ path }) => booleanErrors.length === 0 || path !== "query.query_string")
-    .map(({ path, message }) => (path ? `${path}: ${message}` : message));
-  const lines = [...booleanErrors, ...formLines];
-  if (lines.length > 0) {
-    return lines;
+  const booleanErrors: unknown[] = Array.isArray(body.boolean_errors) ? body.boolean_errors : [];
+  let hasErrorLines = false;
+  for (const error of booleanErrors) {
+    hasErrorLines = true;
+    yield formatBooleanError(error);
+  }
+  for (const { path, message } of formErrors(body.form)) {
+    if (booleanErrors.length === 0 || path !== "query.query_string") {
+      hasErrorLines = true;
+      yield path ? `${path}: ${message}` : message;
+    }
+  }
+  if (hasErrorLines) {
+    return;
   }
   if (typeof body.message === "string") {
-    return [body.message];
+    yield body.message;
+  } else if (typeof body.error === "string") {
+    yield body.error;
+  } else if (isRecord(body.error) && typeof body.error.message === "string") {
+    yield typeof body.error.details === "string"
+      ? `${body.error.message} - ${body.error.details}`
+      : body.error.message;
   }
-  if (typeof body.error === "string") {
-    return [body.error];
-  }
-  if (isRecord(body.error) && typeof body.error.message === "string") {
-    return [
-      typeof body.error.details === "string"
-        ? `${body.error.message} - ${body.error.details}`
-        : body.error.message,
-    ];
-  }
-  return [];
+}
+
+function singleSpaced(text: string): string {
+  return text.replace(/[\s\u0085]+/g, " ");
 }
 
 export function errorReason(body: unknown): string | undefined {
   let reason = "";
   for (const line of reasonLines(body)) {
+    const oneLine = singleSpaced(line).trim();
+    if (oneLine !== "") {
+      reason = reason ? `${reason}\n${oneLine}` : oneLine;
+    }
     // Lines share their form path: cleaning them all can take far more memory than the body itself.
     if (reason.length > MAX_ERROR_TEXT_LENGTH) {
       break;
-    }
-    const oneLine = line.replace(/\s+/g, " ").trim();
-    if (oneLine !== "") {
-      reason = reason ? `${reason}\n${oneLine}` : oneLine;
     }
   }
   return reason ? capped(reason) : undefined;
@@ -290,7 +299,7 @@ export class MentionAPIClient {
         throw new MentionApiError(
           reason
             ? `Mention API Error (HTTP ${response.status}): ${reason}`
-            : `HTTP ${response.status}: ${response.statusText} - ${capped(jsonText(rawErrorData))}`,
+            : `HTTP ${response.status}: ${response.statusText} - ${singleSpaced(capped(jsonText(rawErrorData)))}`,
           { status: response.status }
         );
       }
@@ -331,7 +340,7 @@ export class MentionAPIClient {
         throw requestError("Request cancelled");
       }
 
-      const errorMsg = `Network request failed: ${thrownErrorText(error)}`;
+      const errorMsg = `Network request failed: ${capped(thrownErrorText(error))}`;
       logError(errorMsg, error, { requestId, endpoint, status });
       throw requestError(errorMsg);
     }
