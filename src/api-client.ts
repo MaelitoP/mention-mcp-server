@@ -209,7 +209,7 @@ function* reasonLines(body: unknown): Generator<string> {
   }
 }
 
-const SINGLE_SPACED_RUNS = /[\s\p{Cc}\p{Cf}\p{Cs}\p{Variation_Selector}]+/gu;
+const SINGLE_SPACED_RUNS = /[\s\p{Cc}\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}]+/gu;
 
 function singleSpaced(text: string): string {
   return text.replace(SINGLE_SPACED_RUNS, " ");
@@ -438,7 +438,8 @@ export class MentionApiClient {
         throw requestError(errorMsg);
       }
 
-      const errorMsg = `Network request failed: ${capped(singleSpaced(thrownErrorText(error)).trim())}`;
+      const detail = capped(singleSpaced(thrownErrorText(error)).trim());
+      const errorMsg = detail ? `Network request failed: ${detail}` : "Network request failed";
       logError(errorMsg, error, { requestId, endpoint, status });
       throw requestError(errorMsg);
     }

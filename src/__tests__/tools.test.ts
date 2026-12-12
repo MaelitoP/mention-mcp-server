@@ -4073,6 +4073,48 @@ describe("MCP server", () => {
       },
       {
         action: "remove",
+        name: "runs of variation selectors, one split by a tag character and one by a lone surrogate",
+        tool: "search_mentions",
+        args: mentionsArgs,
+        response: mentionWithText(
+          "a\u{FE00}\u{FE01}b\u{E0100}\u{E0041}\u{E01EF}c\u{180B}\u{DB40}\u{180D}d"
+        ),
+        texts: [mentionText("abcd")],
+      },
+      {
+        action: "remove",
+        name: "a variation selector after a zero-width space",
+        tool: "search_mentions",
+        args: mentionsArgs,
+        response: mentionWithText("a\u{FE01}\u{200B}\u{FE02}b"),
+        texts: [mentionText("a\u{FE01}\u{200B}b")],
+      },
+      {
+        action: "remove",
+        name: "a variation selector after a Hangul filler",
+        tool: "search_mentions",
+        args: mentionsArgs,
+        response: mentionWithText("a\u{FE01}\u{3164}\u{FE02}b"),
+        texts: [mentionText("a\u{FE01}\u{3164}b")],
+      },
+      {
+        action: "remove",
+        name: "a variation selector after a space",
+        tool: "search_mentions",
+        args: mentionsArgs,
+        response: mentionWithText("a\u{FE01} \u{FE02}b"),
+        texts: [mentionText("a\u{FE01} b")],
+      },
+      {
+        action: "remove",
+        name: "a variation selector after NEL",
+        tool: "search_mentions",
+        args: mentionsArgs,
+        response: mentionWithText("a\u{FE01}\u{85}\u{FE02}b"),
+        texts: [mentionText("a\u{FE01}\u{85}b")],
+      },
+      {
+        action: "remove",
         name: "a tag character and an isolate between lone surrogates in keys",
         tool: "get_alert_stats",
         args: { alerts: ["2000123"], ...range },
@@ -4125,6 +4167,34 @@ describe("MCP server", () => {
         args: mentionsArgs,
         response: mentionWithText("\u{1F441}\uFE0F\u200D\u{1F5E8}\uFE0F"),
         texts: [mentionText("\u{1F441}\uFE0F\u200D\u{1F5E8}\uFE0F")],
+      },
+      {
+        action: "keep",
+        name: "an ideographic variation sequence",
+        tool: "search_mentions",
+        args: mentionsArgs,
+        response: mentionWithText("\u{845B}\u{E0100}"),
+        texts: [mentionText("\u{845B}\u{E0100}")],
+      },
+      {
+        action: "keep",
+        name: "an emoji, a keycap and a flag written with U+FE0F",
+        tool: "search_mentions",
+        args: mentionsArgs,
+        response: mentionWithText(
+          "\u{2764}\u{FE0F} 1\u{FE0F}\u{20E3} \u{1F3F3}\u{FE0F}\u{200D}\u{1F308}"
+        ),
+        texts: [
+          mentionText("\u{2764}\u{FE0F} 1\u{FE0F}\u{20E3} \u{1F3F3}\u{FE0F}\u{200D}\u{1F308}"),
+        ],
+      },
+      {
+        action: "keep",
+        name: "a Mongolian free variation selector",
+        tool: "search_mentions",
+        args: mentionsArgs,
+        response: mentionWithText("\u{1820}\u{180B}"),
+        texts: [mentionText("\u{1820}\u{180B}")],
       },
       {
         action: "keep",

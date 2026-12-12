@@ -46,8 +46,11 @@ function write(level: Level, msg: string, fields: Fields) {
   process.stderr.write(`${escapeUnsafeCharacters(line)}\n`);
 }
 
+const UNSAFE_CHARACTERS =
+  /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|\p{Variation_Selector}(?<=[\s\p{Cc}\p{Default_Ignorable_Code_Point}]\p{Variation_Selector})|\p{Variation_Selector}(?=\p{Variation_Selector})/gu;
+
 function escapeUnsafeCharacters(json: string) {
-  return json.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (character) =>
+  return json.replace(UNSAFE_CHARACTERS, (character) =>
     character
       .split("")
       .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)
