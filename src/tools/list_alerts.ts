@@ -4,6 +4,7 @@ import {
   type MentionAPIClient,
   MentionApiError,
   parseResponse,
+  safeParseAbortEarly,
   withFirstIssuePath,
 } from "../api-client.js";
 import { logInfo, logWarn } from "../logger.js";
@@ -61,7 +62,7 @@ function parseAlerts(items: unknown[]) {
   const alerts: ListedAlert[] = [];
   const leftOut: string[] = [];
   for (const [index, item] of items.entries()) {
-    const result = ListedAlertSchema.safeParse(item);
+    const result = safeParseAbortEarly(ListedAlertSchema, item);
     if (result.success) {
       alerts.push(result.data);
       continue;

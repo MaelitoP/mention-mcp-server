@@ -928,7 +928,7 @@ describe("MentionAPIClient", () => {
 
     const context = { what: "item list", endpoint: "/items?limit=2" };
 
-    it("should name the first unexpected field and log every issue with the endpoint", () => {
+    it("should name the first unexpected field and log only its issue with the endpoint", () => {
       expect(() =>
         parseResponse(ItemsSchema, { items: [{ id: "a" }, { id: 1 }, {}] }, context)
       ).toThrow(
@@ -938,10 +938,7 @@ describe("MentionAPIClient", () => {
       );
       expect(logError).toHaveBeenCalledWith(
         "Unexpected Mention API response",
-        [
-          expect.objectContaining({ path: ["items", 1, "id"] }),
-          expect.objectContaining({ path: ["items", 2, "id"] }),
-        ],
+        [expect.objectContaining({ path: ["items", 1, "id"] })],
         { what: "item list", endpoint: "/items?limit=2" }
       );
     });

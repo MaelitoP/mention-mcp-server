@@ -536,6 +536,15 @@ describe("MCP server", () => {
         endpoint: "/accounts/test-account/alerts/2000001/mentions?limit=20",
       },
       {
+        name: "a mention with 16 MiB of invalid tags",
+        tool: "search_mentions",
+        args: { alert_id: alert.id },
+        response: { mentions: [{ id: "m1", tags: Array(8_388_600).fill(1) }] },
+        error: "The Mention API returned an unexpected mention list (mentions.0.tags.0)",
+        what: "mention list",
+        endpoint: "/accounts/test-account/alerts/2000001/mentions?limit=20",
+      },
+      {
         name: "a word as an alert id in the stats of get_alert_stats",
         tool: "get_alert_stats",
         args: statsArgs,
@@ -700,7 +709,7 @@ describe("MCP server", () => {
         endpoint: "/app/data",
       },
     ])(
-      "should report $name as an unexpected API response and log its endpoint",
+      "should report $name as an unexpected API response and log its first issue with its endpoint",
       async ({ tool, args, response, error, what, endpoint, partial }) => {
         mockApiClient.makeRequest.mockResolvedValue(response);
 
@@ -709,7 +718,7 @@ describe("MCP server", () => {
         expect(result).toEqual(errorResult(error));
         expect(logError).toHaveBeenCalledExactlyOnceWith(
           "Unexpected Mention API response",
-          expect.any(Array),
+          [expect.anything()],
           { what, endpoint, partial }
         );
       }
@@ -1399,32 +1408,18 @@ describe("MCP server", () => {
       );
     });
 
-    it("should log the issues of a left-out alert as an error cut at 2000 characters of JSON", async () => {
-      const actual = await vi.importActual<typeof import("../logger.js")>("../logger.js");
-      vi.mocked(logWarn).mockImplementationOnce(actual.logWarn);
-      const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-      onTestFinished(() => stderr.mockRestore());
+    it("should log only the first issue of a left-out alert, as the warning's error", async () => {
       mockApiClient.makeRequest.mockResolvedValue({
         alerts: [{ id: "1", name: "A", query: { type: "basic" }, languages: Array(50).fill(1) }],
       });
 
       await callTool("list_alerts", {});
 
-      const entries = stderr.mock.calls.map(([chunk]) => JSON.parse(String(chunk)));
-      expect(entries).toEqual([
-        {
-          time: expect.any(String),
-          level: "warn",
-          msg: "Unexpected alert in a Mention API alert list",
-          context: { alert: "alert 1", id: '"1"' },
-          error: {
-            truncated: true,
-            length: expect.any(Number),
-            json: expect.stringMatching(/^\[\{.*"path":\["languages",0\]/),
-          },
-        },
-      ]);
-      expect(entries[0].error.json).toHaveLength(2000);
+      expect(logWarn).toHaveBeenCalledExactlyOnceWith(
+        "Unexpected alert in a Mention API alert list",
+        [expect.objectContaining({ path: ["languages", 0] })],
+        { alert: "alert 1", id: '"1"' }
+      );
     });
 
     it("should leave out a quota_used that is out of range or not a number instead of failing the page", async () => {

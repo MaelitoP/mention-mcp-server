@@ -1,4 +1,4 @@
-import type { ZodError, ZodType } from "zod";
+import type { core, ZodError, ZodSafeParseResult, ZodType } from "zod";
 import type { Config } from "./config.js";
 import { logDebug, logError } from "./logger.js";
 import { type AccountId, AccountResponseSchema, isEncodablePathSegment } from "./types.js";
@@ -59,12 +59,19 @@ export class MentionApiNoResponseError extends MentionApiError {
   }
 }
 
+// abortEarly is internal to zod (only validate sets it): this annotation catches its removal, not safeParse ignoring it.
+const ABORT_EARLY_CONTEXT: core.ParseContextInternal<core.$ZodIssue> = { abortEarly: true };
+
+export function safeParseAbortEarly<T>(schema: ZodType<T>, data: unknown): ZodSafeParseResult<T> {
+  return schema.safeParse(data, ABORT_EARLY_CONTEXT);
+}
+
 export function parseResponse<T>(
   schema: ZodType<T>,
   data: unknown,
   { what, endpoint, partial }: { what: string; endpoint: string; partial?: boolean }
 ): T {
-  const result = schema.safeParse(data);
+  const result = safeParseAbortEarly(schema, data);
   if (result.success) {
     return result.data;
   }
