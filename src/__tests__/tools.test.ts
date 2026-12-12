@@ -1885,6 +1885,11 @@ describe("MCP server", () => {
         text: `The Mention API returned an unexpected response: the body is not JSON\nThe alert was probably created anyway. ${retryWarning}`,
       },
       {
+        name: "a body over 16 MiB",
+        body: () => new Uint8Array(16 * 1024 * 1024 + 1),
+        text: `The Mention API returned an unexpected response: the body is over 16777216 bytes\nThe alert was probably created anyway. ${retryWarning}`,
+      },
+      {
         name: "a body that times out",
         body: () => failingBody(timeout),
         text: `Request timeout\nThe alert was probably created anyway. ${retryWarning}`,
@@ -1990,6 +1995,11 @@ describe("MCP server", () => {
         name: "a body that is not JSON",
         body: "<html>OK</html>",
         text: `The Mention API returned an unexpected response: the body is not JSON\n${updatedButUnreadableNote}`,
+      },
+      {
+        name: "a body over 16 MiB",
+        body: () => new Uint8Array(16 * 1024 * 1024 + 1),
+        text: `The Mention API returned an unexpected response: the body is over 16777216 bytes\n${updatedButUnreadableNote}`,
       },
       {
         name: "a body that times out",

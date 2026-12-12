@@ -82,6 +82,7 @@ export function withFirstIssuePath(text: string, error: ZodError): string {
 
 const MAX_ERROR_TEXT_LENGTH = 2000;
 const MAX_ERROR_BODY_BYTES = 1024 * 1024;
+const MAX_RESPONSE_BODY_BYTES = 16 * 1024 * 1024;
 const MAX_FORM_DEPTH = 32;
 
 function capped(text: string): string {
@@ -91,14 +92,17 @@ function capped(text: string): string {
   return `${text.slice(0, MAX_ERROR_TEXT_LENGTH).replace(/\p{Cs}$/u, "")}… [truncated]`;
 }
 
-async function errorBodyText(body: ReadableStream<Uint8Array> | null): Promise<string> {
+async function bodyText(
+  body: ReadableStream<Uint8Array> | null,
+  maxBytes: number
+): Promise<string | undefined> {
   const decoder = new TextDecoder();
   let text = "";
   let bytes = 0;
   for await (const chunk of body ?? []) {
     bytes += chunk.byteLength;
-    if (bytes > MAX_ERROR_BODY_BYTES) {
-      throw new Error(`The error response body is over ${MAX_ERROR_BODY_BYTES} bytes`);
+    if (bytes > maxBytes) {
+      return undefined;
     }
     text += decoder.decode(chunk, { stream: true });
   }
@@ -263,7 +267,11 @@ export class MentionAPIClient {
         let readTimedOut = false;
 
         try {
-          rawErrorData = JSON.parse(await errorBodyText(response.body));
+          const errorText = await bodyText(response.body, MAX_ERROR_BODY_BYTES);
+          if (errorText === undefined) {
+            throw new Error(`The error response body is over ${MAX_ERROR_BODY_BYTES} bytes`);
+          }
+          rawErrorData = JSON.parse(errorText);
           isJson = true;
           logError("API response error", rawErrorData, {
             requestId,
@@ -333,7 +341,12 @@ export class MentionAPIClient {
         );
       }
 
-      const responseText = await response.text();
+      const responseText = await bodyText(response.body, MAX_RESPONSE_BODY_BYTES);
+      if (responseText === undefined) {
+        const errorMsg = `The Mention API returned an unexpected response: the body is over ${MAX_RESPONSE_BODY_BYTES} bytes`;
+        logError(errorMsg, undefined, { requestId, endpoint, status: response.status });
+        throw new MentionApiError(errorMsg, { status: response.status });
+      }
       let responseData: unknown;
       try {
         responseData = responseText ? JSON.parse(responseText) : null;

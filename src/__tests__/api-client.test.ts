@@ -467,6 +467,43 @@ describe("MentionAPIClient", () => {
       }
     );
 
+    it("should read a 200 with a byte order mark and a character split between chunks", async () => {
+      mockFetch.mockResolvedValue(
+        new Response(
+          chunkedBody([
+            Uint8Array.of(0xef, 0xbb),
+            Uint8Array.of(0xbf, ...emojiBody.subarray(0, emojiSplitOffset)),
+            emojiBody.subarray(emojiSplitOffset),
+          ])
+        )
+      );
+
+      await expect(client.makeRequest("/test")).resolves.toEqual({ message: "Bad 😀 query" });
+    });
+
+    it("should stop reading a 200 whose body passes 16 MiB by one byte in its second chunk", async () => {
+      const unreadChunks = [
+        new Uint8Array(16 * 1024 * 1024),
+        Uint8Array.of(0x20),
+        Uint8Array.of(0x20),
+      ];
+      const cancel = vi.fn();
+      mockFetch.mockResolvedValue(new Response(chunkedBody(unreadChunks, cancel)));
+      const message =
+        "The Mention API returned an unexpected response: the body is over 16777216 bytes";
+
+      await expect(client.makeRequest("/test")).rejects.toThrow(
+        new MentionApiError(message, { status: 200 })
+      );
+      expect(logError).toHaveBeenCalledExactlyOnceWith(
+        message,
+        undefined,
+        expect.objectContaining({ endpoint: "/test", status: 200 })
+      );
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(unreadChunks).toEqual([Uint8Array.of(0x20)]);
+    });
+
     const depth = 20_000;
 
     it.each([
