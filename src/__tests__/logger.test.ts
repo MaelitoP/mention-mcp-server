@@ -46,6 +46,34 @@ describe("Logger", () => {
     ]);
   });
 
+  it("should escape control and format characters in the line and give them back when it is parsed", () => {
+    const { stderr, entries } = captureOutput();
+    const text = "a\\\u007fb\u009bc\u202ed\u{E0041}e";
+    const escapedLine = expect.stringMatching(/^[^\p{Cc}\p{Cf}]*\n$/u);
+
+    logError(text, new Error(text), { [text]: text });
+    logError(text, undefined, {
+      get q() {
+        throw text;
+      },
+    });
+
+    expect(String(stderr.mock.calls[0][0])).toContain(
+      String.raw`a\\\u007fb\u009bc\u202ed\udb40\udc41e`
+    );
+    expect(stderr.mock.calls.map(([chunk]) => chunk)).toEqual([escapedLine, escapedLine]);
+    expect(entries()).toEqual([
+      {
+        time: expect.any(String),
+        level: "error",
+        msg: text,
+        context: { [text]: text },
+        error: { name: "Error", message: text, stack: expect.stringContaining(text) },
+      },
+      { time: expect.any(String), level: "error", msg: text, serializationError: text },
+    ]);
+  });
+
   it("should log the code of an error but not its other fields", () => {
     const { entries } = captureOutput();
 
