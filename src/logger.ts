@@ -42,8 +42,16 @@ function write(level: Level, msg: string, fields: Fields) {
   }
 
   const error = errorForLog(fields.error);
-  process.stderr.write(
-    `${serialize(new Date().toISOString(), level, msg, { ...fields, error })}\n`
+  const line = serialize(new Date().toISOString(), level, msg, { ...fields, error });
+  process.stderr.write(`${escapeControlAndFormatCharacters(line)}\n`);
+}
+
+function escapeControlAndFormatCharacters(json: string) {
+  return json.replace(/[\p{Cc}\p{Cf}]/gu, (character) =>
+    character
+      .split("")
+      .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)
+      .join("")
   );
 }
 
