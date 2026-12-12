@@ -6,8 +6,8 @@ import {
   GetAlertStatsArgsSchema,
   MentionsPerIntervalSchema,
   PerIntervalSeriesSchema,
+  type StatsAlertIdsResponse,
   StatsAlertIdsResponseSchema,
-  StatsResponseSchema,
 } from "../types.js";
 
 function todayIn(timeZone: string): string {
@@ -58,10 +58,17 @@ function withoutDay<T>(buckets: Record<string, T>, day: string): Record<string, 
 // P1W and P1M answers end every series with an empty bucket on the range's last day, which the API
 // counts in the avg and min of mentions_per_interval. It is dropped from every series when that
 // day's mentions count is 0.
-function withoutRangeEndBucket(response: unknown, rangeEnd: string): unknown {
-  const parsed = StatsResponseSchema.safeParse(response);
-  if (!parsed.success) return response;
-  for (const alertStats of Object.values(parsed.data.stats)) {
+function withoutRangeEndBucket(
+  response: StatsAlertIdsResponse,
+  rangeEnd: string
+): StatsAlertIdsResponse {
+  const copy = {
+    ...response,
+    stats: Object.fromEntries(
+      Object.entries(response.stats).map(([alertId, alertStats]) => [alertId, { ...alertStats }])
+    ),
+  };
+  for (const alertStats of Object.values(copy.stats)) {
     const mentions = MentionsPerIntervalSchema.safeParse(alertStats.mentions_per_interval);
     if (!mentions.success || mentions.data.data[rangeEnd] !== 0) continue;
     const data = withoutDay(mentions.data.data, rangeEnd);
@@ -79,7 +86,7 @@ function withoutRangeEndBucket(response: unknown, rangeEnd: string): unknown {
       alertStats[name] = { ...series.data, data: withoutDay(series.data.data, rangeEnd) };
     }
   }
-  return parsed.data;
+  return copy;
 }
 
 function parseRequestedStats(

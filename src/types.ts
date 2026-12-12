@@ -708,11 +708,15 @@ export const GetAlertStatsArgsSchema = z.object({
     ),
 });
 
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 export const StatsAlertIdsResponseSchema = z.looseObject({
   // Not z.record: parseResponse prints the issue path, which a key schema would fill with the failing key, and z.record drops a "__proto__" key before the key check can reject it.
   stats: z
-    .custom<Record<string, unknown>>(
-      (stats) => typeof stats === "object" && stats !== null && !Array.isArray(stats),
+    .custom<Record<string, Record<string, unknown>>>(
+      isJsonObject,
       "Expected an object keyed by alert id"
     )
     .superRefine((stats, ctx) => {
@@ -725,13 +729,16 @@ export const StatsAlertIdsResponseSchema = z.looseObject({
         });
         return;
       }
-      for (const [key, entry] of Object.entries(stats)) {
-        if (
-          typeof entry === "object" &&
-          entry !== null &&
-          "alert_id" in entry &&
-          ReturnedAlertIdSchema.safeParse(entry.alert_id).data !== key
-        ) {
+      for (const [key, entry] of Object.entries<unknown>(stats)) {
+        if (!isJsonObject(entry)) {
+          ctx.addIssue({
+            code: "custom",
+            message: "Expected an object for each alert id",
+            params: { key: idForLog(key) },
+          });
+          return;
+        }
+        if ("alert_id" in entry && ReturnedAlertIdSchema.safeParse(entry.alert_id).data !== key) {
           ctx.addIssue({
             code: "custom",
             message: "Expected alert_id to be its key",
@@ -744,10 +751,6 @@ export const StatsAlertIdsResponseSchema = z.looseObject({
     }),
 });
 
-export const StatsResponseSchema = z.looseObject({
-  stats: z.record(z.string(), z.looseObject({})),
-});
-
 export const MentionsPerIntervalSchema = z.looseObject({ data: z.record(z.string(), z.number()) });
 
 export const PerIntervalSeriesSchema = z.looseObject({ data: z.record(z.string(), z.unknown()) });
@@ -757,3 +760,4 @@ export type ListedAlert = z.infer<typeof ListedAlertSchema>;
 export type SearchMentionsArgs = z.infer<typeof SearchMentionsArgsSchema>;
 export type MentionsResponse = z.infer<typeof MentionsResponseSchema>;
 export type GetAlertStatsArgs = z.infer<typeof GetAlertStatsArgsSchema>;
+export type StatsAlertIdsResponse = z.infer<typeof StatsAlertIdsResponseSchema>;

@@ -489,6 +489,33 @@ describe("MCP server", () => {
         endpoint: statsEndpoint,
       },
       {
+        name: "__proto__ as an alert id in the stats of get_alert_stats",
+        tool: "get_alert_stats",
+        args: statsArgs,
+        response: JSON.parse(`{ "stats": { "${alert.id}": {}, "__proto__": {} } }`),
+        error: "The Mention API returned an unexpected stats response (stats)",
+        what: "stats response",
+        endpoint: statsEndpoint,
+      },
+      {
+        name: "a null entry in the stats of get_alert_stats",
+        tool: "get_alert_stats",
+        args: statsArgs,
+        response: { stats: { [alert.id]: null } },
+        error: "The Mention API returned an unexpected stats response (stats)",
+        what: "stats response",
+        endpoint: statsEndpoint,
+      },
+      {
+        name: "an array entry in the stats of get_alert_stats",
+        tool: "get_alert_stats",
+        args: statsArgs,
+        response: { stats: { [alert.id]: [] } },
+        error: "The Mention API returned an unexpected stats response (stats)",
+        what: "stats response",
+        endpoint: statsEndpoint,
+      },
+      {
         name: "an alert_id beyond Number.MAX_SAFE_INTEGER in an entry of get_alert_stats",
         tool: "get_alert_stats",
         args: { ...statsArgs, alerts: ["9007199254740992"] },
@@ -2484,6 +2511,7 @@ describe("MCP server", () => {
     interval: "P1D",
   };
   const rangeQuery = "from=2024-01-01T00%3A00%3A00.0&to=2024-01-31T23%3A59%3A59.0&interval=P1D";
+  const oneAlertStats = { stats: { "2000123": {} } };
 
   describe("get_alert_stats", () => {
     it("should fetch stats for single alert with basic parameters", async () => {
@@ -2626,7 +2654,7 @@ describe("MCP server", () => {
       },
       { extra: { "author_influence.score": "50:100" }, suffix: "author_influence.score=50%3A100" },
     ])("should send $extra as $suffix", async ({ extra, suffix }) => {
-      mockApiClient.makeRequest.mockResolvedValue({});
+      mockApiClient.makeRequest.mockResolvedValue(oneAlertStats);
 
       await callTool("get_alert_stats", { alerts: ["2000123"], ...range, ...extra });
 
@@ -2642,7 +2670,7 @@ describe("MCP server", () => {
       ["2026-11-01T08:30:15.123Z", "2026-11-01T08:30:15.0", "2026-11-01T08:30:15.0"],
       ["2024-02-29", "2024-02-29T00:00:00.0", "2024-02-29T23:59:59.0"],
     ])("should send %j as from %j and as to %j", async (input, from, to) => {
-      mockApiClient.makeRequest.mockResolvedValue({});
+      mockApiClient.makeRequest.mockResolvedValue(oneAlertStats);
 
       await callTool("get_alert_stats", {
         alerts: ["2000123"],
@@ -2754,7 +2782,7 @@ describe("MCP server", () => {
         vi.useRealTimers();
       });
       vi.setSystemTime(new Date("2026-11-25T23:30:00.000Z"));
-      mockApiClient.makeRequest.mockResolvedValue({});
+      mockApiClient.makeRequest.mockResolvedValue(oneAlertStats);
 
       await callTool("get_alert_stats", { alerts: ["2000123"], interval: "P1D", ...args });
 
@@ -2883,26 +2911,26 @@ describe("MCP server", () => {
         "2026-11-16": { sum: 1200, max: 800, avg: 30 },
       };
       const emptyReach = { "2026-11-22": { sum: 0, max: 0, avg: 0 } };
-      mockApiClient.makeRequest.mockResolvedValue(
-        statsResponse(
-          {
-            avg: 20,
-            max: 40,
-            min: 0,
+      const response = statsResponse(
+        {
+          avg: 20,
+          max: 40,
+          min: 0,
+          total: 60,
+          data: { "2026-11-09": 20, "2026-11-16": 40, "2026-11-22": 0 },
+        },
+        {
+          tones_per_interval: {
             total: 60,
-            data: { "2026-11-09": 20, "2026-11-16": 40, "2026-11-22": 0 },
+            data: { ...tones, "2026-11-22": { "-1": 0, "0": 0, "1": 0 } },
           },
-          {
-            tones_per_interval: {
-              total: 60,
-              data: { ...tones, "2026-11-22": { "-1": 0, "0": 0, "1": 0 } },
-            },
-            direct_reach_per_interval: { data: { ...reach, ...emptyReach } },
-            cumulative_reach_per_interval: { data: { ...reach, ...emptyReach } },
-            domain_reach_per_interval: { data: { ...reach, ...emptyReach } },
-          }
-        )
+          direct_reach_per_interval: { data: { ...reach, ...emptyReach } },
+          cumulative_reach_per_interval: { data: { ...reach, ...emptyReach } },
+          domain_reach_per_interval: { data: { ...reach, ...emptyReach } },
+        }
       );
+      const sent = structuredClone(response);
+      mockApiClient.makeRequest.mockResolvedValue(response);
 
       const result = await callTool("get_alert_stats", {
         alerts: ["2000123"],
@@ -2922,6 +2950,7 @@ describe("MCP server", () => {
           }
         )
       );
+      expect(response).toEqual(sent);
     });
 
     it.each([
