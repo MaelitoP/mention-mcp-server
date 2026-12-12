@@ -67,15 +67,18 @@ export const AccountDetailsResponseSchema = z.object({
   }),
 });
 
-const LanguageSchema = z.record(
-  z.string(),
+// zod's abortEarly stops an object's catchall at its first invalid entry, but never stops a z.record.
+function recordOf<T extends z.ZodType>(valueSchema: T) {
+  return z.object({}).catchall(valueSchema);
+}
+
+const LanguageSchema = recordOf(
   z.object({
     name: z.string(),
   })
 );
 
-const SourceSchema = z.record(
-  z.string(),
+const SourceSchema = recordOf(
   z.object({
     name: z.string(),
     hidden: z.boolean(),
@@ -84,7 +87,7 @@ const SourceSchema = z.record(
 
 export const AppDataResponseSchema = z.object({
   alert_languages: LanguageSchema.optional(),
-  alert_countries: z.record(z.string(), z.string()).optional(),
+  alert_countries: recordOf(z.string()).optional(),
   alert_sources: SourceSchema.optional(),
 });
 
@@ -800,10 +803,10 @@ export const StatsResponseSchema = z.looseObject({
 });
 
 export const MentionsPerIntervalSchema = z.looseObject({
-  data: z.record(z.string(), NumberOrInfinitySchema),
+  data: recordOf(NumberOrInfinitySchema),
 });
 
-export const PerIntervalSeriesSchema = z.looseObject({ data: z.record(z.string(), z.unknown()) });
+export const PerIntervalSeriesSchema = z.looseObject({ data: recordOf(z.unknown()) });
 
 export type Alert = z.infer<typeof AlertSchema>;
 export type ListedAlert = z.infer<typeof ListedAlertSchema>;

@@ -886,6 +886,36 @@ describe("MCP server", () => {
         endpoint: "/app/data",
       },
       {
+        name: "two invalid languages in the app data of get_account",
+        tool: "get_account",
+        args: {},
+        response: { account: { id: "test-account" }, alert_languages: { en: 1, fr: 1 } },
+        error:
+          "The Mention API returned an unexpected list of languages, sources and countries (alert_languages.en)",
+        what: "list of languages, sources and countries",
+        endpoint: "/app/data",
+      },
+      {
+        name: "two invalid sources in the app data of get_account",
+        tool: "get_account",
+        args: {},
+        response: { account: { id: "test-account" }, alert_sources: { web: 1, news: 1 } },
+        error:
+          "The Mention API returned an unexpected list of languages, sources and countries (alert_sources.web)",
+        what: "list of languages, sources and countries",
+        endpoint: "/app/data",
+      },
+      {
+        name: "two invalid countries in the app data of get_account",
+        tool: "get_account",
+        args: {},
+        response: { account: { id: "test-account" }, alert_countries: { US: 1, FR: 1 } },
+        error:
+          "The Mention API returned an unexpected list of languages, sources and countries (alert_countries.US)",
+        what: "list of languages, sources and countries",
+        endpoint: "/app/data",
+      },
+      {
         name: "a source code ending in a space in the app data of get_account",
         tool: "get_account",
         args: {},
@@ -896,7 +926,7 @@ describe("MCP server", () => {
         endpoint: "/app/data",
       },
     ])(
-      "should report $name as an unexpected API response and log its first issue with its endpoint",
+      "should report $name as an unexpected API response and log only its first issue with its endpoint",
       async ({ tool, args, response, error, what, endpoint, partial }) => {
         mockApiClient.makeRequest.mockResolvedValue(response);
 
@@ -3617,6 +3647,31 @@ describe("MCP server", () => {
         )
       );
       expect(response).toEqual(sent);
+    });
+
+    it("should stop checking a P1W mentions series at its first bucket that is not a number", async () => {
+      const data = { "2026-11-09": "a" };
+      let reads = 0;
+      Object.defineProperty(data, "2026-11-16", {
+        enumerable: true,
+        get: () => {
+          reads++;
+          return "b";
+        },
+      });
+      const sent = statsResponse({ data: { "2026-11-09": "a", "2026-11-16": "b" } });
+      mockApiClient.makeRequest.mockResolvedValue(statsResponse({ data }));
+
+      const result = await callTool("get_alert_stats", {
+        alerts: ["2000123"],
+        from: "2026-11-09",
+        to: "2026-11-18",
+        interval: "P1W",
+      });
+
+      expect(result).toEqual(textResult(JSON.stringify(sent)));
+      // The one read is the tool result's JSON.stringify.
+      expect(reads).toBe(1);
     });
 
     it.each([
