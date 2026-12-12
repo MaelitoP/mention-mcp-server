@@ -93,7 +93,7 @@ export function loadConfig(): Config {
 
   return {
     apiKey,
-    apiBaseUrl: parseApiBaseUrl(process.env.MENTION_API_BASE_URL || "https://web.mention.com/api"),
+    apiBaseUrl: parseApiBaseUrl(process.env.MENTION_API_BASE_URL || "https://api.mention.net/api"),
     requestTimeout: parseRequestTimeout(process.env.MCP_REQUEST_TIMEOUT || "30000"),
     readOnly: parseReadOnly(process.env.MENTION_READ_ONLY || "false"),
   };

@@ -18,7 +18,7 @@ describe("Config", () => {
     const config = loadConfig();
 
     expect(config.apiKey).toBe("test-api-key");
-    expect(config.apiBaseUrl).toBe("https://web.mention.com/api");
+    expect(config.apiBaseUrl).toBe("https://api.mention.net/api");
     expect(config.requestTimeout).toBe(30000);
     expect(config.readOnly).toBe(false);
   });
@@ -66,7 +66,7 @@ describe("Config", () => {
   });
 
   it.each([
-    { apiBaseUrl: "", expected: "https://web.mention.com/api" },
+    { apiBaseUrl: "", expected: "https://api.mention.net/api" },
     { apiBaseUrl: "http://127.0.0.1:8080/api", expected: "http://127.0.0.1:8080/api" },
     { apiBaseUrl: "http://127.1.2.3:8080/api", expected: "http://127.1.2.3:8080/api" },
     { apiBaseUrl: "http://localhost:8080/api", expected: "http://localhost:8080/api" },

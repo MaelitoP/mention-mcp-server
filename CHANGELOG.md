@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `get_account` lists the `youtube`, `tiktok`, `pinterest`, `radio`, `tv` and `linkedin` sources when the Mention API returns them. The API marks them as hidden, which kept them out of `sources`, but alerts accept them, so they can now be passed from `get_account` to `create_alert` and `update_alert`. Other hidden codes stay out, `reviews` and the API's internal codes among them
 - `get_account` returns `max_languages_per_alert`, how many languages an alert can have, when the Mention API gives it as a positive integer. The `languages` descriptions of `create_alert` and `update_alert` point to it, and `get_account`'s description says that a limit it leaves out is unknown, not unlimited
 
+### Changed
+- An unset or empty `MENTION_API_BASE_URL` now uses `https://api.mention.net/api`, the host the [Mention API documentation](https://dev.mention.com/current/src/index.html) gives, instead of `https://web.mention.com/api`, which the documentation does not name. Both hosts answered `/accounts/me` with the same account. To keep the previous host, for example when a firewall allows only that one, set `MENTION_API_BASE_URL=https://web.mention.com/api`
+
 ### Removed
 - `get_account` no longer returns `advanced_query_access`, `statistics_access` and `search_access`: Mention API access comes with the highest plan, which includes advanced queries, statistics and search. The server instructions and the `query_string` description of `create_alert` no longer tell the model to check `advanced_query_access`
 - `search_mentions` no longer says that the API returned no mentions because the account's plan has no search access, and the descriptions of `sort`, `source`, `q` and `tag` no longer say they need search access
