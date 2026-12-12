@@ -267,11 +267,11 @@ export const CreateAlertArgsSchema = z
         'Language codes from get_account\'s languages. The plan sets how many an alert can have, which get_account returns as max_languages_per_alert when the API gives it. Defaults to ["en"]. On an advanced alert they apply only to monitored pages and review pages: filter mentions by language with lang: in query_string.'
       ),
     countries: z
-      .array(z.string())
+      .array(CountryCodeSchema)
       .max(5)
       .optional()
       .describe(
-        "Country codes from get_account's countries, at most 5: only mentions from these countries are tracked. Leave out to track every country. Ignored on an advanced alert: use source_country: in query_string."
+        "Country codes from get_account's countries (ISO 3166-1 alpha-2 codes in capitals, such as US or FR), at most 5: only mentions from these countries are tracked. Leave out to track every country. Ignored on an advanced alert: use source_country: in query_string."
       ),
     sources: z
       .array(z.string())
@@ -344,11 +344,11 @@ export const UpdateAlertArgsSchema = z
         "Language codes from get_account's languages. The plan sets how many an alert can have, which get_account returns as max_languages_per_alert when the API gives it."
       ),
     countries: z
-      .array(z.string())
+      .array(CountryCodeSchema)
       .max(5)
       .optional()
       .describe(
-        "Country codes from get_account's countries, at most 5: only mentions from these countries are tracked. Ignored on an advanced alert: use source_country: in query_string."
+        "Country codes from get_account's countries (ISO 3166-1 alpha-2 codes in capitals, such as US or FR), at most 5: only mentions from these countries are tracked. Ignored on an advanced alert: use source_country: in query_string."
       ),
     sources: z
       .array(z.string())
@@ -447,7 +447,9 @@ export const SearchMentionsArgsSchema = z
     countries: z
       .array(CountryCodeSchema)
       .optional()
-      .describe("Only mentions from these countries (ISO 3166-1 alpha-2 codes)"),
+      .describe(
+        "Only mentions from these countries (ISO 3166-1 alpha-2 codes in capitals, such as US or FR)"
+      ),
     folder: z
       .enum(["inbox", "archive", "spam", "trash"])
       .optional()
@@ -627,7 +629,9 @@ export const GetAlertStatsArgsSchema = z.object({
   countries: z
     .array(CountryCodeSchema)
     .optional()
-    .describe("Filter stats by country ISO codes (2-letter format)"),
+    .describe(
+      "Filter stats by these countries (ISO 3166-1 alpha-2 codes in capitals, such as US or FR)"
+    ),
   tags: z.array(WellFormedStringSchema).optional().describe("Filter stats by specific tags"),
   week_day_stats: z
     .boolean()

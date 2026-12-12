@@ -1546,7 +1546,7 @@ describe("MCP server", () => {
     });
 
     it("should send no query when no query field is passed and return the alert as get_alert does", async () => {
-      const update = { name: "Renamed", languages: ["de"] };
+      const update = { name: "Renamed", languages: ["de"], countries: ["US", "FR"] };
       mockApiClient.makeRequest.mockResolvedValue({ alert: { ...basicAlert, ...update } });
 
       const result = await callTool("update_alert", { alert_id: basicAlert.id, ...update });
@@ -2771,11 +2771,18 @@ describe("MCP server", () => {
       );
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
+  });
 
+  describe("country codes", () => {
     it.each(
       [
-        { tool: "search_mentions", args: mentionsArgs },
-        { tool: "get_alert_stats", args: statsArgs },
+        { tool: "search_mentions", args: { alert_id: "alert-1" } },
+        { tool: "get_alert_stats", args: { alerts: ["alert-1"], ...range } },
+        {
+          tool: "create_alert",
+          args: { group_id: "group-1", name: "A", included_keywords: ["A"] },
+        },
+        { tool: "update_alert", args: { alert_id: "alert-1" } },
       ].flatMap(({ tool, args }) =>
         ["12", "f!", "F", "USA", "fr", "\ud83d"].map((country) => ({
           tool,
