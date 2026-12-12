@@ -43,6 +43,8 @@ function main() {
   }
 }
 
+process.stderr.on("error", () => {});
+
 process.on("SIGINT", () => {
   logInfo("Received SIGINT, shutting down gracefully");
   process.exit(0);
