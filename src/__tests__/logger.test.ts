@@ -243,12 +243,13 @@ describe("Logger", () => {
       logged: { name: "Error", stack: expect.any(String) },
     },
     {
-      label: "an error whose message has 2000 characters, kept whole while its stack is cut",
-      error: new Error("z".repeat(2000)),
+      label:
+        "an error whose message has 2000 characters on two lines, kept whole and cut before the frames",
+      error: new Error(`fetch failed\n${"z".repeat(1987)}`),
       logged: {
         name: "Error",
-        message: "z".repeat(2000),
-        stack: `Error: ${"z".repeat(1993)}… [truncated]`,
+        message: `fetch failed\n${"z".repeat(1987)}`,
+        stack: expect.stringMatching(/^Error: fetch failed\nz{1980}… \[truncated\]\n {4}at /),
       },
     },
     {
@@ -257,7 +258,27 @@ describe("Logger", () => {
       logged: {
         name: "Error",
         message: `${"z".repeat(1999)}… [truncated]`,
-        stack: `Error: ${"z".repeat(1993)}… [truncated]`,
+        stack: expect.stringMatching(/^Error: z{1993}… \[truncated\]\n {4}at /),
+      },
+    },
+    {
+      label: "an error whose stack frames have more than 2000 characters",
+      error: Object.assign(new Error("Request failed"), {
+        stack: `Error: Request failed\n    at ${"f".repeat(2000)}`,
+      }),
+      logged: {
+        name: "Error",
+        message: "Request failed",
+        stack: `Error: Request failed\n    at ${"f".repeat(1992)}… [truncated]`,
+      },
+    },
+    {
+      label: "an error whose stack has no frame and more than 2000 characters",
+      error: Object.assign(new Error("Request failed"), { stack: "s".repeat(2001) }),
+      logged: {
+        name: "Error",
+        message: "Request failed",
+        stack: `${"s".repeat(2000)}… [truncated]`,
       },
     },
     {
@@ -273,6 +294,15 @@ describe("Logger", () => {
         stack: expect.any(String),
       },
     },
+    {
+      label: "an error proxy whose prototype cannot be read",
+      error: new Proxy(new TypeError("terminated"), {
+        getPrototypeOf() {
+          throw new Error("prototype cannot be read");
+        },
+      }),
+      logged: { unreadable: true },
+    },
     { label: "a circular object", error: circular, logged: { unreadable: true } },
     { label: "undefined", error: undefined, logged: undefined },
     {
@@ -284,6 +314,11 @@ describe("Logger", () => {
       label: "an object of more than 2000 characters of JSON",
       error: { body: "x".repeat(1990) },
       logged: { truncated: true, length: 2001, json: `{"body":"${"x".repeat(1990)}"` },
+    },
+    {
+      label: "an object whose JSON is cut inside an emoji",
+      error: { body: `${"x".repeat(1990)}😀` },
+      logged: { truncated: true, length: 2003, json: `{"body":"${"x".repeat(1990)}` },
     },
   ])("should log $label with the message and context", ({ error, logged }) => {
     const { entries } = captureOutput();
@@ -339,7 +374,11 @@ describe("Logger", () => {
   });
 
   it.each([
-    { label: "has a cycle", context: circular },
+    {
+      label: "has a cycle",
+      context: circular,
+      serializationError: expect.stringMatching(/^TypeError: Converting circular structure/),
+    },
     {
       label: "throws a value without a string form",
       context: {
@@ -347,14 +386,24 @@ describe("Logger", () => {
           throw Object.create(null);
         },
       },
+      serializationError: "object",
     },
-  ])("should still write the message when the context $label", ({ context }) => {
-    const { entries } = captureOutput();
+  ])(
+    "should keep the message and error and replace the context with serializationError when the context $label",
+    ({ context, serializationError }) => {
+      const { entries } = captureOutput();
 
-    logError("Tool call failed", new Error("boom"), context);
+      logError("Tool call failed", new Error("boom"), context);
 
-    expect(entries()).toEqual([
-      expect.objectContaining({ level: "error", msg: "Tool call failed" }),
-    ]);
-  });
+      expect(entries()).toEqual([
+        {
+          time: expect.any(String),
+          level: "error",
+          msg: "Tool call failed",
+          error: { name: "Error", message: "boom", stack: expect.any(String) },
+          serializationError,
+        },
+      ]);
+    }
+  );
 });

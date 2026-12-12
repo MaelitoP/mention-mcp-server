@@ -16,7 +16,14 @@ function serialize(time: string, level: Level, msg: string, fields: Fields) {
     const context = contextForLog(fields.context);
     return JSON.stringify({ time, level, msg, context, error: fields.error });
   } catch (error) {
-    return JSON.stringify({ time, level, msg, serializationError: errorText(error) });
+    // errorForLog must only return values that JSON can encode, or this entry throws too.
+    return JSON.stringify({
+      time,
+      level,
+      msg,
+      error: fields.error,
+      serializationError: errorText(error),
+    });
   }
 }
 
@@ -43,13 +50,15 @@ const TRUNCATED = { truncated: true } as const;
 const UNREADABLE = { unreadable: true } as const;
 const MAX_LOGGED_LENGTH = 2000;
 
+function cutToMaxLength(value: string) {
+  return value.slice(0, MAX_LOGGED_LENGTH).replace(/\p{Cs}$/u, "");
+}
+
 function stringForLog(value: unknown) {
   if (typeof value !== "string") {
     return undefined;
   }
-  return value.length > MAX_LOGGED_LENGTH
-    ? `${value.slice(0, MAX_LOGGED_LENGTH).replace(/\p{Cs}$/u, "")}… [truncated]`
-    : value;
+  return value.length > MAX_LOGGED_LENGTH ? `${cutToMaxLength(value)}… [truncated]` : value;
 }
 
 function describeError(error: unknown) {
@@ -95,7 +104,7 @@ function valueForLog(value: unknown): unknown {
     return undefined;
   }
   return json.length > MAX_LOGGED_LENGTH
-    ? { ...TRUNCATED, length: json.length, json: json.slice(0, MAX_LOGGED_LENGTH) }
+    ? { ...TRUNCATED, length: json.length, json: cutToMaxLength(json) }
     : JSON.parse(json);
 }
 
@@ -104,10 +113,20 @@ function contextForLog(context: Record<string, unknown> | undefined): unknown {
   return json === undefined ? undefined : JSON.parse(json);
 }
 
+function stackForLog(stack: unknown) {
+  if (typeof stack !== "string") {
+    return undefined;
+  }
+  const firstFrame = stack.indexOf("\n    at ");
+  return firstFrame === -1
+    ? stringForLog(stack)
+    : `${stringForLog(stack.slice(0, firstFrame))}${stringForLog(stack.slice(firstFrame))}`;
+}
+
 function errorForLog(error: unknown) {
   try {
     return error instanceof Error
-      ? { ...summarizeError(error, 0), stack: stringForLog(error.stack) }
+      ? { ...summarizeError(error, 0), stack: stackForLog(error.stack) }
       : valueForLog(error);
   } catch {
     return UNREADABLE;
