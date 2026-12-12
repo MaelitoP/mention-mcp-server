@@ -1,5 +1,11 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { apiPath, type MentionAPIClient, MentionApiError, parseResponse } from "../api-client.js";
+import {
+  apiPath,
+  type MentionAPIClient,
+  MentionApiError,
+  MentionApiNoResponseError,
+  parseResponse,
+} from "../api-client.js";
 import { logInfo } from "../logger.js";
 import {
   type Alert,
@@ -13,7 +19,7 @@ function probablyCreatedMessage(reason: string, id?: string) {
   return `${reason}\nThe alert was probably created anyway${id === undefined ? "" : `, with id ${id}`}. Do not call create_alert again for it: call list_alerts to find it.`;
 }
 
-function noResponseMessage(reason: string) {
+function mayHaveBeenCreatedMessage(reason: string) {
   return `${reason}\nThe alert may have been created. Call list_alerts to check before calling create_alert again.`;
 }
 
@@ -67,12 +73,16 @@ export function registerCreateAlertTool(server: McpServer, apiClient: MentionAPI
         if (!(error instanceof MentionApiError)) {
           throw error;
         }
-        // makeRequest gives no status when no response arrived: the API may still have received the POST.
-        if (error.status === undefined) {
-          throw new Error(noResponseMessage(error.message), { cause: error });
+        // No response, or a gateway's 502 or 504: the API may have created the alert.
+        if (
+          error instanceof MentionApiNoResponseError ||
+          error.status === 502 ||
+          error.status === 504
+        ) {
+          throw new Error(mayHaveBeenCreatedMessage(error.message), { cause: error });
         }
         // A 2xx status here means the API accepted the request but its body could not be read.
-        if (error.status < 300) {
+        if (error.status !== undefined && error.status < 300) {
           return { content: [{ type: "text", text: probablyCreatedMessage(error.message) }] };
         }
         throw error;

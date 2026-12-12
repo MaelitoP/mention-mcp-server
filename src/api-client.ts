@@ -30,6 +30,15 @@ export class MentionApiError extends Error {
   }
 }
 
+export class MentionApiNoResponseError extends MentionApiError {
+  declare readonly status: undefined;
+
+  constructor(message: string, options: ErrorOptions = {}) {
+    super(message, { ...options, status: undefined });
+    this.name = "MentionApiNoResponseError";
+  }
+}
+
 export function parseResponse<T>(
   schema: ZodType<T>,
   data: unknown,
@@ -289,6 +298,10 @@ export class MentionAPIClient {
       if (error instanceof MentionApiError) {
         throw error;
       }
+      const requestError = (message: string) =>
+        status === undefined
+          ? new MentionApiNoResponseError(message, { cause: error })
+          : new MentionApiError(message, { status, cause: error });
 
       if (isTimeout(error)) {
         const errorMsg = "Request timeout";
@@ -298,17 +311,17 @@ export class MentionAPIClient {
           status,
           timeout: this.config.requestTimeout,
         });
-        throw new MentionApiError(errorMsg, { status, cause: error });
+        throw requestError(errorMsg);
       }
 
       if (options.signal?.aborted) {
         logDebug("Mention API request cancelled", { requestId, endpoint, status });
-        throw new MentionApiError("Request cancelled", { status, cause: error });
+        throw requestError("Request cancelled");
       }
 
       const errorMsg = `Network request failed: ${error instanceof Error ? error.message : String(error)}`;
       logError(errorMsg, error, { requestId, endpoint, status });
-      throw new MentionApiError(errorMsg, { status, cause: error });
+      throw requestError(errorMsg);
     }
   }
 

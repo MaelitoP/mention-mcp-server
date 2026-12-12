@@ -376,7 +376,7 @@ describe("MCP server", () => {
       }
     );
 
-    const noResponseNote =
+    const mayHaveBeenCreatedNote =
       "The alert may have been created. Call list_alerts to check before calling create_alert again.";
     const createArgs = { group_id: "group-1", name: "Example Corp", included_keywords: ["A"] };
     const updateArgs = { alert_id: "2000001", name: "B" };
@@ -387,14 +387,14 @@ describe("MCP server", () => {
         args: createArgs,
         failure: "times out before a response",
         respond: () => Promise.reject(timeout),
-        text: `Request timeout\n${noResponseNote}`,
+        text: `Request timeout\n${mayHaveBeenCreatedNote}`,
       },
       {
         tool: "create_alert",
         args: createArgs,
         failure: "fails on the network before a response",
         respond: () => Promise.reject(new TypeError("fetch failed")),
-        text: `Network request failed: fetch failed\n${noResponseNote}`,
+        text: `Network request failed: fetch failed\n${mayHaveBeenCreatedNote}`,
       },
       {
         tool: "create_alert",
@@ -402,6 +402,30 @@ describe("MCP server", () => {
         failure: "is rejected by the API",
         respond: async () => Response.json({ message: "Internal error" }, { status: 500 }),
         text: "Mention API Error (HTTP 500): Internal error",
+      },
+      {
+        tool: "create_alert",
+        args: createArgs,
+        failure: "gets a 502 from a gateway",
+        respond: async () =>
+          new Response("<html></html>", { status: 502, statusText: "Bad Gateway" }),
+        text: `HTTP 502: Bad Gateway\n${mayHaveBeenCreatedNote}`,
+      },
+      {
+        tool: "create_alert",
+        args: createArgs,
+        failure: "gets a 504 from a gateway",
+        respond: async () =>
+          new Response("<html></html>", { status: 504, statusText: "Gateway Timeout" }),
+        text: `HTTP 504: Gateway Timeout\n${mayHaveBeenCreatedNote}`,
+      },
+      {
+        tool: "create_alert",
+        args: createArgs,
+        failure: "gets a 503",
+        respond: async () =>
+          new Response("<html></html>", { status: 503, statusText: "Service Unavailable" }),
+        text: "HTTP 503: Service Unavailable",
       },
       {
         tool: "update_alert",
@@ -417,6 +441,14 @@ describe("MCP server", () => {
         respond: () => Promise.reject(new TypeError("fetch failed")),
         text: "Network request failed: fetch failed",
       },
+      {
+        tool: "update_alert",
+        args: updateArgs,
+        failure: "gets a 504 from a gateway",
+        respond: async () =>
+          new Response("<html></html>", { status: 504, statusText: "Gateway Timeout" }),
+        text: "HTTP 504: Gateway Timeout",
+      },
     ])("should fail $tool when its request $failure", async ({ tool, args, respond, text }) => {
       const realClient = await connectWithFetch(async (url) =>
         String(url).endsWith("/accounts/me")
@@ -427,6 +459,16 @@ describe("MCP server", () => {
       const result = await realClient.callTool({ name: tool, arguments: args });
 
       expect(result).toEqual(errorResult(text));
+    });
+
+    it("should fail create_alert without the note when makeRequest throws before sending the request", async () => {
+      const message =
+        'Endpoint "/accounts/test-account/alerts" does not stay on the API base URL\'s origin';
+      mockApiClient.makeRequest.mockRejectedValue(new Error(message));
+
+      const result = await callTool("create_alert", createArgs);
+
+      expect(result).toEqual(errorResult(message));
     });
 
     const alert = { id: "2000001", name: "A", query: { type: "basic", included_keywords: ["A"] } };

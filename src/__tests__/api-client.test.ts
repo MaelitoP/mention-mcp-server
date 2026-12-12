@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, type MockedFunction, vi } from "vitest";
 import { z } from "zod";
-import { apiPath, MentionAPIClient, MentionApiError, parseResponse } from "../api-client.js";
+import {
+  apiPath,
+  MentionAPIClient,
+  MentionApiError,
+  MentionApiNoResponseError,
+  parseResponse,
+} from "../api-client.js";
 import type { Config } from "../config.js";
 import { logError } from "../logger.js";
 
@@ -483,26 +489,31 @@ describe("MentionAPIClient", () => {
         phase: "before a response",
         status: undefined,
         respond: (error: Error) => Promise.reject(error),
+        error: (cause: Error) =>
+          new MentionApiNoResponseError("Network request failed: terminated", { cause }),
       },
       {
         phase: "while reading a 200 body",
         status: 200,
         respond: async (error: Error) =>
           new Response(new ReadableStream({ start: (controller) => controller.error(error) })),
+        error: (cause: Error) =>
+          new MentionApiError("Network request failed: terminated", { status: 200, cause }),
       },
-    ])("should report a network error $phase with its status", async ({ status, respond }) => {
-      const networkError = new TypeError("terminated");
-      mockFetch.mockImplementation(() => respond(networkError));
+    ])(
+      "should report a network error $phase with its status",
+      async ({ status, respond, error }) => {
+        const networkError = new TypeError("terminated");
+        mockFetch.mockImplementation(() => respond(networkError));
 
-      await expect(client.makeRequest("/test")).rejects.toThrow(
-        new MentionApiError("Network request failed: terminated", { status, cause: networkError })
-      );
-      expect(logError).toHaveBeenCalledExactlyOnceWith(
-        "Network request failed: terminated",
-        networkError,
-        expect.objectContaining({ endpoint: "/test", status })
-      );
-    });
+        await expect(client.makeRequest("/test")).rejects.toThrow(error(networkError));
+        expect(logError).toHaveBeenCalledExactlyOnceWith(
+          "Network request failed: terminated",
+          networkError,
+          expect.objectContaining({ endpoint: "/test", status })
+        );
+      }
+    );
 
     function stalledBody(signal: AbortSignal | null | undefined) {
       return new ReadableStream({
@@ -539,7 +550,7 @@ describe("MentionAPIClient", () => {
     it.each([
       {
         phase: "waiting for the response",
-        status: undefined,
+        error: new MentionApiNoResponseError("Request cancelled", { cause: "client cancelled" }),
         respond: (signal: AbortSignal | null | undefined, cancel: () => void) =>
           new Promise<Response>((_resolve, reject) => {
             signal?.addEventListener("abort", () => reject(signal.reason));
@@ -548,7 +559,7 @@ describe("MentionAPIClient", () => {
       },
       {
         phase: "reading an error body",
-        status: 500,
+        error: new MentionApiError("Request cancelled", { status: 500, cause: "client cancelled" }),
         respond: async (signal: AbortSignal | null | undefined, cancel: () => void) => {
           const response = new Response(stalledBody(signal), {
             status: 500,
@@ -560,15 +571,13 @@ describe("MentionAPIClient", () => {
       },
     ])(
       "should abort the request and say it was cancelled when the caller cancels while $phase",
-      async ({ status, respond }) => {
+      async ({ respond, error }) => {
         const caller = new AbortController();
         mockFetch.mockImplementation((_url, init) =>
           respond(init?.signal, () => caller.abort("client cancelled"))
         );
 
-        await expect(client.makeRequest("/test", { signal: caller.signal })).rejects.toThrow(
-          new MentionApiError("Request cancelled", { status, cause: "client cancelled" })
-        );
+        await expect(client.makeRequest("/test", { signal: caller.signal })).rejects.toThrow(error);
         expect(logError).not.toHaveBeenCalled();
       }
     );
@@ -648,7 +657,7 @@ describe("MentionAPIClient", () => {
         .mockResolvedValueOnce(Response.json({ account: { id: "test-account" } }));
       const failure = {
         status: "rejected",
-        reason: new MentionApiError("Network request failed: fetch failed", {
+        reason: new MentionApiNoResponseError("Network request failed: fetch failed", {
           cause: networkError,
         }),
       };
