@@ -2250,6 +2250,22 @@ describe("MCP server", () => {
         ],
       },
       {
+        args: { from: "2026-11-01T00:00:00+23:59", to: "2026-11-30T23:59:59-23:59" },
+        query: [
+          ["before_date", "2026-11-30T23:59:59-23:59"],
+          ["not_before_date", "2026-11-01T00:00:00+23:59"],
+          ["limit", "20"],
+        ],
+      },
+      {
+        args: { from: "1000-01-01", to: "2999-12-31" },
+        query: [
+          ["before_date", "3000-01-01T00:00:00.000Z"],
+          ["not_before_date", "1000-01-01T00:00:00.000Z"],
+          ["limit", "20"],
+        ],
+      },
+      {
         args: { favorite: true, folder: "archive" },
         query: [
           ["folder", "archive"],
@@ -2351,6 +2367,9 @@ describe("MCP server", () => {
       );
     });
 
+    const mentionsDateTimeError =
+      "Expected a date (2026-11-01) or a date-time with Z or an offset (2026-11-01T08:00:00+01:00), in the years 1000 to 2999, with a time from 00:00:00 to 23:59:59 and an offset from -23:59 to +23:59";
+
     it("should reject a date-time without Z or an offset", async () => {
       const result = await callTool("search_mentions", {
         alert_id: "2000001",
@@ -2359,7 +2378,7 @@ describe("MCP server", () => {
 
       expect(result).toEqual(
         errorResult(
-          /: from: Expected a date \(2026-11-01\) or a date-time with Z or an offset \(2026-11-01T08:00:00\+01:00\)$/
+          `Input validation error: Invalid arguments for tool search_mentions: from: ${mentionsDateTimeError}`
         )
       );
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
@@ -2397,6 +2416,16 @@ describe("MCP server", () => {
         { from: "2026-11-31", to: "2026-11-15" },
         "from: Expected a date that exists in the calendar, with a month from 01 to 12 and a day within that month",
       ],
+      [{ to: "2026-11-01T25:61:61Z" }, `to: ${mentionsDateTimeError}`],
+      [{ from: "2026-11-01T24:00:00Z", to: "2026-11-01" }, `from: ${mentionsDateTimeError}`],
+      [{ to: "2026-11-01T23:59:60Z" }, `to: ${mentionsDateTimeError}`],
+      [{ to: "2026-11-01T08:60:00Z" }, `to: ${mentionsDateTimeError}`],
+      [{ from: "2026-11-01T08:00:00+25:00" }, `from: ${mentionsDateTimeError}`],
+      [{ to: "2026-11-01T08:00:00-99:99" }, `to: ${mentionsDateTimeError}`],
+      [{ from: "2026-11-01T08:00:00+24:00" }, `from: ${mentionsDateTimeError}`],
+      [{ to: "2026-11-01T08:00:00+05:60" }, `to: ${mentionsDateTimeError}`],
+      [{ to: "9999-12-31" }, `to: ${mentionsDateTimeError}`],
+      [{ from: "0999-12-31" }, `from: ${mentionsDateTimeError}`],
     ])("should reject %j", async (args, message) => {
       const result = await callTool("search_mentions", { alert_id: "2000001", ...args });
 
@@ -2675,6 +2704,7 @@ describe("MCP server", () => {
       ["2026-11-01T00:00:00Z", "2026-11-01T00:00:00.0", "2026-11-01T00:00:00.0"],
       ["2026-11-01T08:30:15.123Z", "2026-11-01T08:30:15.0", "2026-11-01T08:30:15.0"],
       ["2024-02-29", "2024-02-29T00:00:00.0", "2024-02-29T23:59:59.0"],
+      ["2026-11-01T23:59:59Z", "2026-11-01T23:59:59.0", "2026-11-01T23:59:59.0"],
     ])("should send %j as from %j and as to %j", async (input, from, to) => {
       mockApiClient.makeRequest.mockResolvedValue(oneAlertStats);
 
@@ -2691,6 +2721,9 @@ describe("MCP server", () => {
       );
     });
 
+    const statsDateTimeError =
+      "Expected a date (2026-11-01) or a date-time (2026-11-01T08:00:00), optionally ending in Z, in the years 1000 to 2999, with a time from 00:00:00 to 23:59:59";
+
     it("should reject a date-time with an offset", async () => {
       const result = await callTool("get_alert_stats", {
         alerts: ["2000123"],
@@ -2700,7 +2733,7 @@ describe("MCP server", () => {
 
       expect(result).toEqual(
         errorResult(
-          /: from: Expected a date \(2026-11-01\) or a date-time \(2026-11-01T08:00:00\), optionally ending in Z$/
+          `Input validation error: Invalid arguments for tool get_alert_stats: from: ${statsDateTimeError}`
         )
       );
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
@@ -2739,6 +2772,14 @@ describe("MCP server", () => {
         { from: "2026-11-31T08:00:00", to: "2026-11-15" },
         "from: Expected a date that exists in the calendar, with a month from 01 to 12 and a day within that month",
       ],
+      [{ to: "2026-11-01T25:61:61Z" }, `to: ${statsDateTimeError}`],
+      [{ from: "2026-11-01T24:00:00", to: "2026-11-01" }, `from: ${statsDateTimeError}`],
+      [{ to: "2026-11-01T23:59:60" }, `to: ${statsDateTimeError}`],
+      [{ to: "2026-11-01T08:60:00" }, `to: ${statsDateTimeError}`],
+      [{ from: "2026-11-01T08:00:00+25:00" }, `from: ${statsDateTimeError}`],
+      [{ to: "2026-11-01T08:00:00-99:99" }, `to: ${statsDateTimeError}`],
+      [{ to: "9999-12-31", interval: "P1W" }, `to: ${statsDateTimeError}`],
+      [{ to: "0000-01-03" }, `to: ${statsDateTimeError}`],
     ])("should reject %j", async (args, message) => {
       const result = await callTool("get_alert_stats", {
         alerts: ["2000123"],
@@ -2797,6 +2838,7 @@ describe("MCP server", () => {
       },
       { args: { from: "2026-11-25" }, from: "2026-11-25", to: "2026-11-25", extraQuery: [] },
       { args: { to: "2026-11-20" }, from: "2026-11-14", to: "2026-11-20", extraQuery: [] },
+      { args: { to: "1000-01-03" }, from: "0999-12-28", to: "1000-01-03", extraQuery: [] },
       {
         args: { to: "2026-11-26", timezone: "Europe/Berlin" },
         from: "2026-11-20",

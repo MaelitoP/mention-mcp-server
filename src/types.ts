@@ -409,11 +409,14 @@ const NOT_A_CALENDAR_DATE =
 function mentionsDateTime(dayOffsetIfDateOnly: 0 | 1) {
   return z
     .string()
-    .regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2}))?$/, {
-      error:
-        "Expected a date (2026-11-01) or a date-time with Z or an offset (2026-11-01T08:00:00+01:00)",
-      abort: true,
-    })
+    .regex(
+      /^[12]\d{3}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d))?$/,
+      {
+        error:
+          "Expected a date (2026-11-01) or a date-time with Z or an offset (2026-11-01T08:00:00+01:00), in the years 1000 to 2999, with a time from 00:00:00 to 23:59:59 and an offset from -23:59 to +23:59",
+        abort: true,
+      }
+    )
     .refine(startsWithCalendarDate, { error: NOT_A_CALENDAR_DATE, abort: true })
     .transform((value) =>
       value.length === 10
@@ -604,9 +607,9 @@ export const MentionsResponseSchema = z.object({
 function statsDateTime(timeIfDateOnly: "00:00:00" | "23:59:59") {
   return z
     .string()
-    .regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?Z?)?$/, {
+    .regex(/^[12]\d{3}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?Z?)?$/, {
       error:
-        "Expected a date (2026-11-01) or a date-time (2026-11-01T08:00:00), optionally ending in Z",
+        "Expected a date (2026-11-01) or a date-time (2026-11-01T08:00:00), optionally ending in Z, in the years 1000 to 2999, with a time from 00:00:00 to 23:59:59",
       abort: true,
     })
     .refine(startsWithCalendarDate, { error: NOT_A_CALENDAR_DATE, abort: true })
