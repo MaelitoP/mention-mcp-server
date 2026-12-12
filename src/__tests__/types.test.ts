@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { z } from "zod";
 import * as types from "../types.js";
@@ -124,6 +125,27 @@ describe("Schema Validation", () => {
       expect(() => z.toJSONSchema(schema as z.ZodType)).not.toThrow();
     }
   );
+
+  it("should list the same search_mentions q fields in the README and the schema", () => {
+    const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8");
+    const limitations = readme.split("## Limitations")[1]?.split("\n## ")[0] ?? "";
+    const bullet = limitations
+      .split("\n- ")
+      .find((item) => item.includes("`search_mentions`") && item.includes("`q`"));
+    const description = types.SearchMentionsArgsSchema.shape.q.description ?? "";
+
+    function fields(text: string) {
+      const [accepted, excluded = ""] = text.split("create_alert selectors");
+      const names = (list: string) => (list.match(/\b[a-z][a-z0-9_]*:/g) ?? []).sort();
+      return { accepted: names(accepted), excluded: names(excluded) };
+    }
+
+    // Skip the example queries before the field list.
+    const expected = fields(description.split("Fields:")[1] ?? "");
+    expect(expected.accepted.length).toBeGreaterThan(0);
+    expect(expected.excluded.length).toBeGreaterThan(0);
+    expect(fields(bullet?.replaceAll("`", "") ?? "")).toEqual(expected);
+  });
 
   describe("AppDataResponseSchema", () => {
     it("should validate app data response", () => {
