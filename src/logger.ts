@@ -85,8 +85,11 @@ function describeError(error: unknown) {
 }
 
 function describeErrors(errors: unknown[]) {
-  const described = errors.slice(0, MAX_AGGREGATED_ERRORS).map(describeError);
-  return errors.length > MAX_AGGREGATED_ERRORS ? [...described, TRUNCATED] : described;
+  const count = errors.length;
+  const described = Array.from({ length: Math.min(count, MAX_AGGREGATED_ERRORS) }, (_, index) =>
+    orUnreadable(() => describeError(errors[index]))
+  );
+  return count > MAX_AGGREGATED_ERRORS ? [...described, TRUNCATED] : described;
 }
 
 function summarizeError(error: unknown, depth: number): Record<string, unknown> | undefined {
@@ -101,17 +104,17 @@ function summarizeError(error: unknown, depth: number): Record<string, unknown> 
   }
   return {
     ...describeError(error),
-    errors:
-      error instanceof AggregateError && Array.isArray(error.errors)
-        ? describeErrors(error.errors)
-        : undefined,
-    cause: summarizeCause(error, depth),
+    errors: orUnreadable(() => {
+      const errors: unknown = error instanceof AggregateError ? error.errors : undefined;
+      return Array.isArray(errors) ? describeErrors(errors) : undefined;
+    }),
+    cause: orUnreadable(() => summarizeError(error.cause, depth + 1)),
   };
 }
 
-function summarizeCause(error: Error, depth: number) {
+function orUnreadable<T>(read: () => T) {
   try {
-    return summarizeError(error.cause, depth + 1);
+    return read();
   } catch {
     return UNREADABLE;
   }
@@ -143,13 +146,11 @@ function stackForLog(stack: unknown) {
 }
 
 function errorForLog(error: unknown) {
-  try {
-    return error instanceof Error
-      ? { ...summarizeError(error, 0), stack: stackForLog(error.stack) }
-      : valueForLog(error);
-  } catch {
-    return UNREADABLE;
-  }
+  return orUnreadable(() =>
+    error instanceof Error
+      ? { ...summarizeError(error, 0), stack: orUnreadable(() => stackForLog(error.stack)) }
+      : valueForLog(error)
+  );
 }
 
 export function logError(message: string, error?: unknown, context?: Record<string, unknown>) {
