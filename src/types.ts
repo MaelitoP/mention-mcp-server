@@ -125,7 +125,7 @@ const CountryCodeSchema = z
   .string()
   .regex(
     /^[A-Z]{2}$/,
-    "Expected an ISO 3166-1 alpha-2 country code: two capital letters, such as US or FR"
+    "Expected a country code from get_account's countries: two capital letters, such as US or FR"
   );
 
 export const GetAlertArgsSchema = z.object({
@@ -279,7 +279,7 @@ export const CreateAlertArgsSchema = z
       .max(5)
       .optional()
       .describe(
-        "Country codes from get_account's countries (ISO 3166-1 alpha-2 codes in capitals, such as US or FR), at most 5: only mentions from these countries are tracked. Leave out to track every country. Ignored on an advanced alert: use source_country: in query_string."
+        "Country codes from get_account's countries (two capital letters, such as US or FR), at most 5: only mentions from these countries are tracked. Leave out to track every country. Ignored on an advanced alert: use source_country: in query_string."
       ),
     sources: z
       .array(z.string())
@@ -354,7 +354,7 @@ export const UpdateAlertArgsSchema = z
       .max(5)
       .optional()
       .describe(
-        "Country codes from get_account's countries (ISO 3166-1 alpha-2 codes in capitals, such as US or FR), at most 5: only mentions from these countries are tracked. Ignored on an advanced alert: use source_country: in query_string."
+        "Country codes from get_account's countries (two capital letters, such as US or FR), at most 5: only mentions from these countries are tracked. Ignored on an advanced alert: use source_country: in query_string."
       ),
     sources: z
       .array(z.string())
@@ -473,7 +473,7 @@ export const SearchMentionsArgsSchema = z
       .array(CountryCodeSchema)
       .optional()
       .describe(
-        "Only mentions from these countries (ISO 3166-1 alpha-2 codes in capitals, such as US or FR)"
+        "Only mentions from these countries: codes from get_account's countries (two capital letters, such as US or FR)"
       ),
     folder: z
       .enum(["inbox", "archive", "spam", "trash"])
@@ -678,7 +678,7 @@ export const GetAlertStatsArgsSchema = z
       .array(CountryCodeSchema)
       .optional()
       .describe(
-        "Filter stats by these countries (ISO 3166-1 alpha-2 codes in capitals, such as US or FR)"
+        "Filter stats by these countries: codes from get_account's countries (two capital letters, such as US or FR)"
       ),
     tags: z.array(WellFormedStringSchema).optional().describe("Filter stats by specific tags"),
     week_day_stats: z

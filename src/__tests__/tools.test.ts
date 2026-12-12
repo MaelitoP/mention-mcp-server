@@ -3728,16 +3728,48 @@ describe("MCP server", () => {
   });
 
   describe("country codes", () => {
+    const inQuery = (countries: string[]) => [
+      expect.stringContaining(
+        new URLSearchParams(countries.map((country) => ["countries[]", country])).toString()
+      ),
+      { signal: anySignal },
+    ];
+    const inBody = (countries: string[]) => [
+      expect.any(String),
+      expect.objectContaining({
+        body: expect.stringContaining(JSON.stringify({ countries }).slice(1, -1)),
+      }),
+    ];
+    const countryTools = [
+      { tool: "search_mentions", args: { alert_id: "2000001" }, sent: inQuery },
+      { tool: "get_alert_stats", args: { alerts: ["2000001"], ...range }, sent: inQuery },
+      {
+        tool: "create_alert",
+        args: { group_id: "group-1", name: "A", included_keywords: ["A"] },
+        sent: inBody,
+      },
+      { tool: "update_alert", args: { alert_id: "2000001" }, sent: inBody },
+    ];
+
     it.each(
-      [
-        { tool: "search_mentions", args: { alert_id: "2000001" } },
-        { tool: "get_alert_stats", args: { alerts: ["2000001"], ...range } },
-        {
-          tool: "create_alert",
-          args: { group_id: "group-1", name: "A", included_keywords: ["A"] },
-        },
-        { tool: "update_alert", args: { alert_id: "2000001" } },
-      ].flatMap(({ tool, args }) =>
+      countryTools.flatMap(({ tool, args, sent }) =>
+        ["IC", "XX"].map((country) => ({
+          tool,
+          args: { ...args, countries: ["US", country] },
+          call: sent(["US", country]),
+          country,
+        }))
+      )
+    )("$tool should send the non-ISO country $country", async ({ tool, args, call }) => {
+      mockApiClient.makeRequest.mockResolvedValue({});
+
+      await callTool(tool, args);
+
+      expect(mockApiClient.makeRequest).toHaveBeenCalledWith(...call);
+    });
+
+    it.each(
+      countryTools.flatMap(({ tool, args }) =>
         ["12", "f!", "F", "USA", "fr", "\ud83d"].map((country) => ({
           tool,
           args: { ...args, countries: ["US", country] },
@@ -3749,7 +3781,7 @@ describe("MCP server", () => {
 
       expect(result).toEqual(
         errorResult(
-          `Input validation error: Invalid arguments for tool ${tool}: countries.1: Expected an ISO 3166-1 alpha-2 country code: two capital letters, such as US or FR`
+          `Input validation error: Invalid arguments for tool ${tool}: countries.1: Expected a country code from get_account's countries: two capital letters, such as US or FR`
         )
       );
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
