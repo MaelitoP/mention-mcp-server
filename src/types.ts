@@ -626,10 +626,9 @@ const StatsDateSchema = z
   })
   .refine(startsWithCalendarDate, { error: NOT_A_CALENDAR_DATE, abort: true });
 
-// Intl alone also accepts abbreviations such as PST, offsets such as +01:00 and any letter case.
-// It resolves some names to older ones, such as Asia/Kolkata to Asia/Calcutta.
+// Intl also accepts abbreviations, offsets and any case, and resolves some names to other names, such as Asia/Kolkata to Asia/Calcutta, so for those only each segment's leading capital checks the case.
 function isTimeZone(value: string): boolean {
-  if (value !== "UTC" && !/^[A-Z][A-Za-z_-]+(\/[A-Za-z0-9_+-]+)+$/.test(value)) return false;
+  if (value !== "UTC" && !/^[A-Z][A-Za-z_-]+(\/[A-Z][A-Za-z0-9_+-]*)+$/.test(value)) return false;
   try {
     const { timeZone } = new Intl.DateTimeFormat("en-US", { timeZone: value }).resolvedOptions();
     return timeZone === value || timeZone.toLowerCase() !== value.toLowerCase();
@@ -659,11 +658,11 @@ export const GetAlertStatsArgsSchema = z
       .string()
       .refine(
         isTimeZone,
-        "Expected UTC or an IANA Area/Location name such as Europe/Berlin; abbreviations such as CEST or PST and offsets such as +01:00 are not accepted"
+        "Expected UTC or an IANA Area/Location name in its exact letter case, such as Europe/Berlin, not Europe/berlin; abbreviations such as CEST or PST and offsets such as +01:00 are not accepted"
       )
       .optional()
       .describe(
-        "Timezone of from, to and today, in which buckets also start: UTC or an IANA Area/Location name such as 'Europe/Berlin'. Abbreviations such as 'CEST' or 'PST' and offsets such as '+01:00' are not accepted. Defaults to UTC."
+        "Timezone of from, to and today, in which buckets also start: UTC or an IANA Area/Location name in its exact letter case, such as 'Europe/Berlin'. Abbreviations such as 'CEST' or 'PST' and offsets such as '+01:00' are not accepted. Defaults to UTC."
       ),
     interval: z
       .enum(["P1D", "P1W", "P1M"])
