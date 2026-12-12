@@ -139,6 +139,9 @@ export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionA
       if (args.to !== undefined && args.to.slice(0, 10) > today) {
         throw new Error(`to cannot be after today, ${today} in ${timezone}`);
       }
+      if (args.from !== undefined && args.from.slice(0, 10) > today) {
+        throw new Error(`from cannot be after today, ${today} in ${timezone}`);
+      }
       const to = args.to ?? `${today}T23:59:59.0`;
       const from = args.from ?? `${sixDaysBefore(to.slice(0, 10))}T00:00:00.0`;
       const rangeEnd = widenedRangeEnd(to, args.interval);

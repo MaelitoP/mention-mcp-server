@@ -129,7 +129,7 @@ The server also has one prompt, `weekly-brand-report`. It takes `alerts`, the na
 - The Mention API does not return the text of every mention. According to its [guides](https://dev.mention.com/current/src/guides/index.html), it leaves out the text of tweets, the title and description of Facebook, Instagram and LinkedIn posts, and the title and description of YouTube videos. `search_mentions` returns these mentions with the `url` the API gives, or a link built from their ids for tweets and Facebook posts and comments, and says how many mentions of the page have no title or text.
 - `search_mentions` sorted by anything but `published_at` pages through the first 1000 mentions only. Narrow the search with `from` and `to` to reach the others.
 - The Mention API answers a malformed `q` of `search_mentions`, such as one with empty parentheses or an `AND` or `OR` at either end, with no mentions instead of an error. `search_mentions` says so when a search with `q` finds no mention, and rejects a `q` of whitespace only.
-- In `get_alert_stats`, the interval that contains today counts only the mentions found so far, and `to` cannot be after today.
+- In `get_alert_stats`, the interval that contains today counts only the mentions found so far, and neither `from` nor `to` can be after today.
 - `update_alert` cannot change an alert's query type, basic or advanced, its monitored website or the social pages it monitors.
 - No tool deletes an alert or changes a mention, such as its tags, folder or read state.
 
