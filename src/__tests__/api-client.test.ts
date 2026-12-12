@@ -279,6 +279,22 @@ describe("MentionAPIClient", () => {
         ),
       },
       {
+        label: "a 500 without a known reason whose body has U+2028, U+2029 and U+0085",
+        status: 500,
+        body: { foo: "a\u2028b\u2029\u0085 c" },
+        error: new MentionApiError('HTTP 500: Internal Server Error - {"foo":"a b c"}', {
+          status: 500,
+        }),
+      },
+      {
+        label: "a 400 whose message has U+2028, U+2029 and U+0085",
+        status: 400,
+        body: { message: "First\u2028\u0085second\u2029third\u0085" },
+        error: new MentionApiError("Mention API Error (HTTP 400): First second third", {
+          status: 400,
+        }),
+      },
+      {
         label: "a 400 whose message is above the cap, on several lines and cut within an emoji",
         status: 400,
         body: { message: `\n First line\r\n\tsecond line\n${"x".repeat(1976)}😀 end` },
@@ -298,6 +314,17 @@ describe("MentionAPIClient", () => {
           {
             status: 400,
           }
+        ),
+      },
+      {
+        label: "a 400 whose first form error fills the cap",
+        status: 400,
+        body: {
+          form: { children: { first: { errors: ["x".repeat(1993)] }, second: { errors: ["y"] } } },
+        },
+        error: new MentionApiError(
+          `Mention API Error (HTTP 400): first: ${"x".repeat(1993)}… [truncated]`,
+          { status: 400 }
         ),
       },
       {
@@ -321,6 +348,38 @@ describe("MentionAPIClient", () => {
         "API response error",
         body,
         expect.objectContaining({ endpoint: "/test", status })
+      );
+    });
+
+    const unreadable = (property: string) =>
+      Object.defineProperty({}, property, {
+        get() {
+          throw new Error("read past the cap");
+        },
+      });
+
+    it.each([
+      {
+        label: "form errors",
+        body: {
+          form: {
+            children: { first: { errors: ["x".repeat(2000)] }, second: unreadable("errors") },
+          },
+        },
+        reason: `first: ${"x".repeat(1993)}… [truncated]`,
+      },
+      {
+        label: "Boolean query errors",
+        body: { boolean_errors: [{ message: "x".repeat(2001) }, unreadable("message")] },
+        reason: `${"x".repeat(2000)}… [truncated]`,
+      },
+    ])("should stop reading $label once the reason is over the cap", async ({ body, reason }) => {
+      const response = new Response(null, { status: 400 });
+      response.json = async () => body;
+      mockFetch.mockResolvedValue(response);
+
+      await expect(client.makeRequest("/test")).rejects.toThrow(
+        new MentionApiError(`Mention API Error (HTTP 400): ${reason}`, { status: 400 })
       );
     });
 
@@ -537,6 +596,11 @@ describe("MentionAPIClient", () => {
         label: "a value without a string form",
         networkError: Object.create(null),
         reason: "(unreadable error)",
+      },
+      {
+        label: "a message above the cap",
+        networkError: new TypeError("m".repeat(1_000_000)),
+        reason: `${"m".repeat(2000)}… [truncated]`,
       },
     ])("should report and log a network failure with $label", async ({ networkError, reason }) => {
       mockFetch.mockRejectedValue(networkError);
