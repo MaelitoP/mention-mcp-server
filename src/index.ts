@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 
-import { MentionAPIClient } from "./api-client.js";
+import { MentionApiClient } from "./api-client.js";
 import { loadConfig } from "./config.js";
 import { logError, logInfo } from "./logger.js";
 import { createServer } from "./server.js";
@@ -28,7 +28,7 @@ function main() {
 
     const version = getPackageVersion();
     const config = loadConfig();
-    const apiClient = new MentionAPIClient(config, version);
+    const apiClient = new MentionApiClient(config, version);
 
     serveStdio(() => createServer(apiClient, version, { readOnly: config.readOnly }), {
       onerror: (error) => logError("MCP server error", error),

@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import type { MentionAPIClient } from "../api-client.js";
+import type { MentionApiClient } from "../api-client.js";
 import { registerCreateAlertTool } from "./create_alert.js";
 import { registerGetAccountTool } from "./get_account.js";
 import { registerGetAlertTool } from "./get_alert.js";
@@ -9,7 +9,7 @@ import { registerSearchMentionsTool } from "./search_mentions.js";
 import { registerSetAlertPausedTool } from "./set_alert_paused.js";
 import { registerUpdateAlertTool } from "./update_alert.js";
 
-export function registerTools(server: McpServer, apiClient: MentionAPIClient, readOnly: boolean) {
+export function registerTools(server: McpServer, apiClient: MentionApiClient, readOnly: boolean) {
   registerGetAccountTool(server, apiClient);
   registerListAlertsTool(server, apiClient);
   registerGetAlertTool(server, apiClient);

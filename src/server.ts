@@ -1,5 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/server";
-import type { MentionAPIClient } from "./api-client.js";
+import type { MentionApiClient } from "./api-client.js";
 import { registerPrompts } from "./prompts/index.js";
 import { registerTools } from "./tools/index.js";
 
@@ -15,7 +15,7 @@ const listAlertsInstruction =
   "list_alerts returns the alert ids that the other alert, mention and stats tools take.";
 
 export function createServer(
-  apiClient: MentionAPIClient,
+  apiClient: MentionApiClient,
   version: string,
   { readOnly }: { readOnly: boolean }
 ): McpServer {

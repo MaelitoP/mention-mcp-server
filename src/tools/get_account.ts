@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { type MentionAPIClient, parseResponse } from "../api-client.js";
+import { type MentionApiClient, parseResponse } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import { AccountDetailsResponseSchema, AppDataResponseSchema } from "../types.js";
 
@@ -13,7 +13,7 @@ const HIDDEN_SOURCES_ALERTS_ACCEPT: ReadonlySet<string> = new Set([
   "linkedin",
 ]);
 
-export function registerGetAccountTool(server: McpServer, apiClient: MentionAPIClient) {
+export function registerGetAccountTool(server: McpServer, apiClient: MentionApiClient) {
   server.registerTool(
     "get_account",
     {

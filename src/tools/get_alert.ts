@@ -1,11 +1,11 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { apiPath, type MentionAPIClient } from "../api-client.js";
+import { apiPath, type MentionApiClient } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import { GetAlertArgsSchema } from "../types.js";
 import { parseRequestedAlert } from "./alert_response.js";
 import { alertSettings } from "./alert_settings.js";
 
-export function registerGetAlertTool(server: McpServer, apiClient: MentionAPIClient) {
+export function registerGetAlertTool(server: McpServer, apiClient: MentionApiClient) {
   server.registerTool(
     "get_alert",
     {

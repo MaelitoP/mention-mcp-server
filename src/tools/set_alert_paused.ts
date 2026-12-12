@@ -1,9 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { apiPath, type MentionAPIClient } from "../api-client.js";
+import { apiPath, type MentionApiClient } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import { SetAlertPausedArgsSchema } from "../types.js";
 
-export function registerSetAlertPausedTool(server: McpServer, apiClient: MentionAPIClient) {
+export function registerSetAlertPausedTool(server: McpServer, apiClient: MentionApiClient) {
   server.registerTool(
     "set_alert_paused",
     {

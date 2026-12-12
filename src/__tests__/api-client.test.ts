@@ -3,7 +3,7 @@ import { z } from "zod";
 import {
   apiPath,
   errorReason,
-  MentionAPIClient,
+  MentionApiClient,
   MentionApiError,
   MentionApiNoResponseError,
   parseResponse,
@@ -19,8 +19,8 @@ vi.mock("../logger.js", () => ({
   logDebug: vi.fn(),
 }));
 
-describe("MentionAPIClient", () => {
-  let client: MentionAPIClient;
+describe("MentionApiClient", () => {
+  let client: MentionApiClient;
   let config: Config;
 
   beforeEach(() => {
@@ -30,7 +30,7 @@ describe("MentionAPIClient", () => {
       requestTimeout: 5000,
       readOnly: false,
     };
-    client = new MentionAPIClient(config, "1.2.3");
+    client = new MentionApiClient(config, "1.2.3");
     vi.clearAllMocks();
     mockFetch.mockReset();
   });
@@ -75,7 +75,7 @@ describe("MentionAPIClient", () => {
       async ({ apiBaseUrl, endpoint, url }) => {
         mockFetch.mockResolvedValue(Response.json({}));
 
-        await new MentionAPIClient({ ...config, apiBaseUrl }, "1.2.3").makeRequest(endpoint);
+        await new MentionApiClient({ ...config, apiBaseUrl }, "1.2.3").makeRequest(endpoint);
 
         expect(mockFetch).toHaveBeenCalledWith(url, expect.anything());
       }
@@ -89,7 +89,7 @@ describe("MentionAPIClient", () => {
     ])(
       "should send nothing when $apiBaseUrl followed by $endpoint is not a URL on the base URL's origin",
       async ({ apiBaseUrl, endpoint }) => {
-        const otherClient = new MentionAPIClient({ ...config, apiBaseUrl }, "1.2.3");
+        const otherClient = new MentionApiClient({ ...config, apiBaseUrl }, "1.2.3");
 
         await expect(otherClient.makeRequest(endpoint)).rejects.toThrow(
           new Error(
@@ -846,7 +846,7 @@ describe("MentionAPIClient", () => {
       "should time out when the response body stalls, $label",
       { timeout: 1000 },
       async ({ options, reason, cause }) => {
-        const slowClient = new MentionAPIClient({ ...config, requestTimeout: 10 }, "1.2.3");
+        const slowClient = new MentionApiClient({ ...config, requestTimeout: 10 }, "1.2.3");
         mockFetch.mockImplementation(
           async (_url, init) => new Response(stalledBody(init?.signal, reason))
         );
@@ -865,7 +865,7 @@ describe("MentionAPIClient", () => {
     it("should say a 500 timed out reading its body when the read fails with an error whose name getter throws", {
       timeout: 1000,
     }, async () => {
-      const slowClient = new MentionAPIClient({ ...config, requestTimeout: 10 }, "1.2.3");
+      const slowClient = new MentionApiClient({ ...config, requestTimeout: 10 }, "1.2.3");
       mockFetch.mockImplementation(
         async (_url, init) =>
           new Response(stalledBody(init?.signal, nameThrowingError), {
