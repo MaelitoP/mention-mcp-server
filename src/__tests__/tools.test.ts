@@ -1955,9 +1955,9 @@ describe("MCP server", () => {
         ],
       },
       {
-        args: { tag: 'say "hi"' },
+        args: { tag: 'say "hi" \\o/' },
         query: [
-          ["q", 'tags:"say \\"hi\\""'],
+          ["q", 'tags:"say \\"hi\\" \\\\o/"'],
           ["limit", "20"],
         ],
       },
@@ -1965,6 +1965,20 @@ describe("MCP server", () => {
         args: { q: "language:en", tag: "launch day" },
         query: [
           ["q", '(language:en) AND tags:"launch day"'],
+          ["limit", "20"],
+        ],
+      },
+      {
+        args: { q: 'tone:(neutral OR positive) "say \\"hi\\" (beta" \\)', tag: "launch" },
+        query: [
+          ["q", '(tone:(neutral OR positive) "say \\"hi\\" (beta" \\)) AND tags:"launch"'],
+          ["limit", "20"],
+        ],
+      },
+      {
+        args: { q: "launch) OR (spam" },
+        query: [
+          ["q", "launch) OR (spam"],
           ["limit", "20"],
         ],
       },
@@ -2020,6 +2034,9 @@ describe("MCP server", () => {
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
 
+    const unbalancedQError =
+      "q cannot be combined with tag when its parentheses or quotes are unbalanced or it ends with a lone \\";
+
     it.each([
       [{ unread: true, favorite: true }, "unread cannot be combined with favorite"],
       [{ unread: true, q: "language:en" }, "unread cannot be combined with q"],
@@ -2030,6 +2047,14 @@ describe("MCP server", () => {
       [{ tone: [-1], folder: "trash" }, "tone cannot be combined with folder trash"],
       [{ tone: [0], q: "language:en" }, "tone cannot be combined with q"],
       [{ tone: [0], tag: "launch" }, "tone cannot be combined with tag"],
+      [{ q: "launch) OR (spam", tag: "launch" }, unbalancedQError],
+      [{ q: "(launch", tag: "launch" }, unbalancedQError],
+      [{ q: '"launch', tag: "launch" }, unbalancedQError],
+      [{ q: "launch\\", tag: "launch" }, unbalancedQError],
+      [
+        { tag: "launch\tday" },
+        "tag: Expected a tag without control characters (such as a tab or line break)",
+      ],
       [{ next_page: "token", sort: "direct_reach" }, "next_page cannot be combined with sort"],
     ])("should reject %j", async (args, message) => {
       const result = await callTool("search_mentions", { alert_id: "2000001", ...args });
