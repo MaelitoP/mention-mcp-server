@@ -486,10 +486,10 @@ export const SearchMentionsArgsSchema = z
       .describe(
         "true returns only favorite mentions. Cannot be combined with unread, tone, or folder spam or trash."
       ),
-    q: WellFormedStringSchema.min(1)
+    q: WellFormedStringSchema.regex(/\S/, "Expected a query with a character other than whitespace")
       .optional()
       .describe(
-        "Search query, e.g. 'tone:(neutral OR positive) language:en' or 'published_at:[2026-11-01 TO 2026-11-30]'. Cannot be combined with unread or tone. With tag, its parentheses and quotes must be balanced."
+        "Search query, e.g. 'tone:(neutral OR positive) language:en' or 'published_at:[2026-11-01 TO 2026-11-30]'. A clause cannot mix AND and OR: add parentheses, as in '(a OR b) AND c'. Cannot be combined with unread or tone. With tag, its parentheses and quotes must be balanced."
       ),
     tag: WellFormedStringSchema.min(1)
       .regex(
