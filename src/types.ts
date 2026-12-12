@@ -604,7 +604,7 @@ export const MentionsResponseSchema = z.object({
 });
 
 // The stats endpoint rejects a Z, an offset, or a date-time without fractional seconds.
-function statsDateTime(timeIfDateOnly: "00:00:00" | "23:59:59") {
+function statsDateTime(time: "00:00:00" | "23:59:59") {
   return z
     .string()
     .regex(/^[12]\d{3}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?Z?)?$/, {
@@ -613,7 +613,7 @@ function statsDateTime(timeIfDateOnly: "00:00:00" | "23:59:59") {
       abort: true,
     })
     .refine(startsWithCalendarDate, { error: NOT_A_CALENDAR_DATE, abort: true })
-    .transform((value) => `${value.slice(0, 10)}T${value.slice(11, 19) || timeIfDateOnly}.0`);
+    .transform((value) => `${value.slice(0, 10)}T${time}.0`);
 }
 
 // Intl alone also accepts abbreviations such as PST, offsets such as +01:00 and any letter case.
@@ -722,7 +722,7 @@ export const GetAlertStatsArgsSchema = z
       ),
   })
   .superRefine(({ from, to }, ctx) => {
-    // Both are YYYY-MM-DDTHH:MM:SS.0 wall-clock times in timezone, so their string order is their time order.
+    // from is its day's 00:00:00 and to its day's 23:59:59, so from > to only when from's day is after to's.
     if (from !== undefined && to !== undefined && from > to) {
       ctx.addIssue("from cannot be after to");
     }
