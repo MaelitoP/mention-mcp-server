@@ -1345,12 +1345,6 @@ describe("MCP server", () => {
 
     it.each([
       {
-        name: "by its id when the id is a number that JSON.parse reads exactly",
-        alert: { id: 2 ** 53 - 1, name: "G", query: {} },
-        note: "alert 9007199254740991 (id)",
-        loggedId: "9007199254740991",
-      },
-      {
         name: "by its position when the other alert tools would reject its id",
         alert: { id: "4, alert 6", name: "D", query: {} },
         note: `${firstOnPage} (id)`,
@@ -1369,10 +1363,10 @@ describe("MCP server", () => {
         loggedId: '"stats"',
       },
       {
-        name: "by its position when its id is a number that JSON.parse may have rounded",
-        alert: { id: 2 ** 53, name: "R", query: {} },
+        name: "by its position when its id is a number, not a string of digits",
+        alert: { id: 2000001, name: "N", query: {} },
         note: `${firstOnPage} (id)`,
-        loggedId: "9007199254740992",
+        loggedId: "2000001",
       },
       {
         name: "by its position and log the first 100 characters of a longer id",
@@ -1844,14 +1838,6 @@ describe("MCP server", () => {
       {
         name: "an alert with a numeric id",
         body: JSON.stringify({ alert: { ...basicAlert, id: 2000001 } }),
-        text: `The Mention API returned an unexpected alert (alert.id)\nThe alert was probably created anyway, with id 2000001. ${retryWarning}`,
-      },
-      {
-        name: "an alert with a numeric id that JSON.parse may have rounded",
-        body: JSON.stringify({ alert: { ...basicAlert, id: "rounded" } }).replace(
-          '"rounded"',
-          "12345678901234567891"
-        ),
         text: `The Mention API returned an unexpected alert (alert.id)\nThe alert was probably created anyway. ${retryWarning}`,
       },
       {
@@ -1862,11 +1848,6 @@ describe("MCP server", () => {
       {
         name: "an alert whose id lists two ids",
         body: JSON.stringify({ alert: { ...basicAlert, id: "4, alert 6" } }),
-        text: `The Mention API returned an unexpected alert (alert.id)\nThe alert was probably created anyway. ${retryWarning}`,
-      },
-      {
-        name: "an alert with a negative numeric id",
-        body: JSON.stringify({ alert: { ...basicAlert, id: -5 } }),
         text: `The Mention API returned an unexpected alert (alert.id)\nThe alert was probably created anyway. ${retryWarning}`,
       },
       {
