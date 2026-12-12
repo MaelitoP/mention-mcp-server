@@ -109,7 +109,7 @@ export function registerSearchMentionsTool(server: McpServer, apiClient: Mention
     async ({ alert_id, limit, next_page, ...filters }, ctx) => {
       const page = next_page === undefined ? firstPage(filters) : decodePage(next_page);
 
-      const accountId = await apiClient.getAccountId();
+      const accountId = await apiClient.getAccountId({ signal: ctx.mcpReq.signal });
 
       // The API has no offset parameter: fetch the first offset + limit mentions and drop the first offset.
       const apiLimit =

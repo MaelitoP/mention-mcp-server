@@ -19,7 +19,7 @@ export function registerSetAlertPausedTool(server: McpServer, apiClient: Mention
       },
     },
     async ({ alert_id, paused }, ctx) => {
-      const accountId = await apiClient.getAccountId();
+      const accountId = await apiClient.getAccountId({ signal: ctx.mcpReq.signal });
       const action = paused ? "pause" : "unpause";
       const state = paused ? "paused" : "unpaused";
 

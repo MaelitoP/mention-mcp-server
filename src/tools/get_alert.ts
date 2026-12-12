@@ -16,7 +16,7 @@ export function registerGetAlertTool(server: McpServer, apiClient: MentionApiCli
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ alert_id }, ctx) => {
-      const accountId = await apiClient.getAccountId();
+      const accountId = await apiClient.getAccountId({ signal: ctx.mcpReq.signal });
 
       const endpoint = apiPath`/accounts/${accountId}/alerts/${alert_id}`;
       const alert = parseRequestedAlert(

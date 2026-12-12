@@ -1,6 +1,6 @@
 import type { core, ZodError, ZodSafeParseResult, ZodType } from "zod";
 import type { Config } from "./config.js";
-import { logDebug, logError } from "./logger.js";
+import { logDebug, logError, logWarn } from "./logger.js";
 import { type AccountId, AccountResponseSchema, isEncodablePathSegment } from "./types.js";
 
 export function apiPath(strings: TemplateStringsArray, ...segments: string[]): string {
@@ -390,6 +390,15 @@ export class MentionApiClient {
           ? new MentionApiNoResponseError(message, { cause: error })
           : new MentionApiError(message, { status, cause: error });
 
+      if (options.signal?.aborted) {
+        if (method === "GET") {
+          logDebug("Mention API request cancelled", { requestId, endpoint, status });
+        } else {
+          logWarn("Mention API request cancelled", error, { requestId, endpoint, method, status });
+        }
+        throw requestError("Request cancelled");
+      }
+
       if (timeoutSignal.aborted || isTimeout(error)) {
         const errorMsg = "Request timeout";
         logError(errorMsg, error, {
@@ -401,18 +410,14 @@ export class MentionApiClient {
         throw requestError(errorMsg);
       }
 
-      if (options.signal?.aborted) {
-        logDebug("Mention API request cancelled", { requestId, endpoint, status });
-        throw requestError("Request cancelled");
-      }
-
       const errorMsg = `Network request failed: ${capped(singleSpaced(thrownErrorText(error)).trim())}`;
       logError(errorMsg, error, { requestId, endpoint, status });
       throw requestError(errorMsg);
     }
   }
 
-  async getAccountId(): Promise<string> {
+  async getAccountId({ signal }: { signal?: AbortSignal } = {}): Promise<string> {
+    signal?.throwIfAborted();
     if (this.cachedAccountId !== null && Date.now() < this.accountCacheExpiry) {
       logDebug("Using cached account id");
       return this.cachedAccountId;
@@ -421,7 +426,19 @@ export class MentionApiClient {
     this.pendingAccountId ??= this.fetchAccountId().finally(() => {
       this.pendingAccountId = null;
     });
-    return this.pendingAccountId;
+    if (signal === undefined) {
+      return this.pendingAccountId;
+    }
+    let stopWaiting = () => {};
+    const cancellation = new Promise<never>((_resolve, reject) => {
+      stopWaiting = () => reject(signal.reason);
+      signal.addEventListener("abort", stopWaiting, { once: true });
+    });
+    try {
+      return await Promise.race([this.pendingAccountId, cancellation]);
+    } finally {
+      signal.removeEventListener("abort", stopWaiting);
+    }
   }
 
   cacheAccountId(accountId: AccountId): void {
