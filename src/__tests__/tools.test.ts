@@ -389,6 +389,15 @@ describe("MCP server", () => {
         endpoint: "/accounts/test-account/alerts/2000001",
       },
       {
+        name: "a word as the alert id of get_alert",
+        tool: "get_alert",
+        args: { alert_id: alert.id },
+        response: { alert: { ...alert, id: "stats" } },
+        error: "The Mention API returned an unexpected alert (alert.id)",
+        what: "alert",
+        endpoint: "/accounts/test-account/alerts/2000001",
+      },
+      {
         name: "one malformed mention of search_mentions",
         tool: "search_mentions",
         args: { alert_id: alert.id },
@@ -1542,14 +1551,14 @@ describe("MCP server", () => {
         text: `The Mention API returned an unexpected alert (alert.id)\nThe alert was probably created anyway. ${retryWarning}`,
       },
       {
-        name: "an alert of unexpected shape whose id is a word",
-        body: JSON.stringify({ alert: { ...basicAlert, id: "stats", name: null } }),
-        text: `The Mention API returned an unexpected alert (alert.name)\nThe alert was probably created anyway. ${retryWarning}`,
+        name: "an alert whose id is a word",
+        body: JSON.stringify({ alert: { ...basicAlert, id: "stats" } }),
+        text: `The Mention API returned an unexpected alert (alert.id)\nThe alert was probably created anyway. ${retryWarning}`,
       },
       {
-        name: "an alert of unexpected shape whose id lists two ids",
-        body: JSON.stringify({ alert: { ...basicAlert, id: "4, alert 6", name: null } }),
-        text: `The Mention API returned an unexpected alert (alert.name)\nThe alert was probably created anyway. ${retryWarning}`,
+        name: "an alert whose id lists two ids",
+        body: JSON.stringify({ alert: { ...basicAlert, id: "4, alert 6" } }),
+        text: `The Mention API returned an unexpected alert (alert.id)\nThe alert was probably created anyway. ${retryWarning}`,
       },
       {
         name: "an alert with a negative numeric id",
@@ -1627,6 +1636,11 @@ describe("MCP server", () => {
         name: "an alert of unexpected shape",
         body: JSON.stringify({ alert: { ...basicAlert, description: 1 } }),
         text: `The Mention API returned an unexpected alert (alert.description)\n${updatedButUnreadableNote}`,
+      },
+      {
+        name: "an alert whose id is a word",
+        body: JSON.stringify({ alert: { ...basicAlert, id: "stats" } }),
+        text: `The Mention API returned an unexpected alert (alert.id)\n${updatedButUnreadableNote}`,
       },
       {
         name: "an empty body",
