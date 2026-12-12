@@ -132,7 +132,8 @@ const MonitoredPagesSchema = z
   .catch(undefined);
 
 export const AlertSchema = z.object({
-  id: z.string(),
+  // So get_alert, create_alert, update_alert and list_alerts never return an alert id the others reject.
+  id: AlertIdParamSchema,
   name: z.string(),
   description: z.string().nullish(),
   color: z.string().nullish(),
@@ -170,8 +171,6 @@ export const ListedAlertSchema = AlertSchema.pick({
   sources: true,
   quota_used: true,
 }).extend({
-  // The format the other alert tools accept, so list_alerts never lists an alert they reject.
-  id: z.string().regex(ALERT_ID),
   query: AlertSchema.shape.query.pick({
     included_keywords: true,
     required_keywords: true,
