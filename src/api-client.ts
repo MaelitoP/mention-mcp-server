@@ -59,6 +59,15 @@ export class MentionApiNoResponseError extends MentionApiError {
   }
 }
 
+export class MentionApiResponseTooLargeError extends MentionApiError {
+  declare readonly status: number;
+
+  constructor(message: string, options: ErrorOptions & { status: number }) {
+    super(message, options);
+    this.name = "MentionApiResponseTooLargeError";
+  }
+}
+
 // abortEarly is internal to zod (only validate sets it): this annotation catches its removal, not safeParse ignoring it.
 const ABORT_EARLY_CONTEXT: core.ParseContextInternal<core.$ZodIssue> = { abortEarly: true };
 
@@ -388,7 +397,7 @@ export class MentionApiClient {
       if (responseText === undefined) {
         const errorMsg = `The Mention API returned an unexpected response: the body is over ${MAX_RESPONSE_BODY_BYTES} bytes`;
         logError(errorMsg, undefined, { requestId, endpoint, status: response.status });
-        throw new MentionApiError(errorMsg, { status: response.status });
+        throw new MentionApiResponseTooLargeError(errorMsg, { status: response.status });
       }
       let responseData: unknown;
       try {
