@@ -10,7 +10,6 @@ import { logInfo, logWarn } from "../logger.js";
 import {
   AlertIdSchema,
   AlertsResponseSchema,
-  isAlertId,
   ListAlertsArgsSchema,
   type ListedAlert,
   ListedAlertSchema,
@@ -81,9 +80,9 @@ function parseAlerts(items: unknown[]) {
     }
     const id = AlertIdSchema.safeParse(item).data?.id;
     const label =
-      id !== undefined && isAlertId(String(id))
-        ? `alert ${id}`
-        : `the alert at position ${index + 1} on this page of the Mention API response`;
+      id === undefined
+        ? `the alert at position ${index + 1} on this page of the Mention API response`
+        : `alert ${id}`;
     logWarn("Unexpected alert in a Mention API alert list", {
       alert: label,
       id: idForLog(item),

@@ -102,10 +102,6 @@ export const ListAlertsArgsSchema = z.object({
 
 const ALERT_ID = /^\d{1,20}$/;
 
-export function isAlertId(value: string): boolean {
-  return ALERT_ID.test(value);
-}
-
 const AlertIdParamSchema = z
   .string()
   .regex(ALERT_ID, "Expected an alert id from list_alerts: 1 to 20 digits");
@@ -194,8 +190,12 @@ export const AlertsResponseSchema = z.object({
 
 export const AlertResponseSchema = z.object({ alert: AlertSchema });
 
-// .int() also rejects a number beyond Number.MAX_SAFE_INTEGER, which JSON.parse may have rounded to another alert's id.
-export const AlertIdSchema = z.object({ id: z.union([z.string(), z.number().int()]) });
+// .int() rejects a number beyond Number.MAX_SAFE_INTEGER, which JSON.parse may have rounded to another alert's id; the regex alone would accept it.
+const ReturnedAlertIdSchema = z
+  .union([z.string(), z.number().int().transform(String)])
+  .pipe(AlertIdParamSchema);
+
+export const AlertIdSchema = z.object({ id: ReturnedAlertIdSchema });
 
 export const AlertIdResponseSchema = z.object({ alert: AlertIdSchema });
 

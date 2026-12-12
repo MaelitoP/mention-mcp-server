@@ -1542,6 +1542,21 @@ describe("MCP server", () => {
         text: `The Mention API returned an unexpected alert (alert.id)\nThe alert was probably created anyway. ${retryWarning}`,
       },
       {
+        name: "an alert of unexpected shape whose id is a word",
+        body: JSON.stringify({ alert: { ...basicAlert, id: "stats", name: null } }),
+        text: `The Mention API returned an unexpected alert (alert.name)\nThe alert was probably created anyway. ${retryWarning}`,
+      },
+      {
+        name: "an alert of unexpected shape whose id lists two ids",
+        body: JSON.stringify({ alert: { ...basicAlert, id: "4, alert 6", name: null } }),
+        text: `The Mention API returned an unexpected alert (alert.name)\nThe alert was probably created anyway. ${retryWarning}`,
+      },
+      {
+        name: "an alert with a negative numeric id",
+        body: JSON.stringify({ alert: { ...basicAlert, id: -5 } }),
+        text: `The Mention API returned an unexpected alert (alert.id)\nThe alert was probably created anyway. ${retryWarning}`,
+      },
+      {
         name: "an empty body",
         body: "",
         text: `The Mention API returned an unexpected alert\nThe alert was probably created anyway. ${retryWarning}`,

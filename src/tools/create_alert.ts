@@ -9,7 +9,7 @@ import {
 } from "../types.js";
 import { alertSettings } from "./alert_settings.js";
 
-function probablyCreatedMessage(reason: string, id?: string | number) {
+function probablyCreatedMessage(reason: string, id?: string) {
   return `${reason}\nThe alert was probably created anyway${id === undefined ? "" : `, with id ${id}`}. Do not call create_alert again for it: call list_alerts to find it.`;
 }
 
