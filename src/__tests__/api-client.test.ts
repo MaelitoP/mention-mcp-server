@@ -523,6 +523,52 @@ describe("MentionAPIClient", () => {
       }
     );
 
+    const shownStatusText = `Bad Gateway ${"x".repeat(1988)}… [truncated]`;
+
+    it.each([
+      {
+        label: "a JSON body without a reason",
+        body: () => '{"foo":1}',
+        error: new MentionApiError(`HTTP 502: ${shownStatusText} - {"foo":1}`, { status: 502 }),
+        log: "API response error",
+      },
+      {
+        label: "a body that is not JSON",
+        body: () => "<html></html>",
+        error: new MentionApiError(`HTTP 502: ${shownStatusText}`, {
+          status: 502,
+          cause: expect.any(SyntaxError),
+        }),
+        log: "Mention API request failed - could not parse error response",
+      },
+      {
+        label: "a body whose read times out",
+        body: () => new ReadableStream({ start: (controller) => controller.error(timeout) }),
+        error: new MentionApiError(
+          `HTTP 502: ${shownStatusText} (timed out reading the error details)`,
+          { status: 502, cause: timeout }
+        ),
+        log: "Mention API request timed out while reading the error response",
+      },
+    ])(
+      "should single-space and cap the status text of a 502 with $label in the error and the log",
+      async ({ body, error, log }) => {
+        const response = new Response(body(), { status: 502 });
+        // new Response rejects a status text with U+2028.
+        Object.defineProperty(response, "statusText", {
+          value: ` Bad\u2028Gateway\u0085${"x".repeat(2000)}`,
+        });
+        mockFetch.mockResolvedValue(response);
+
+        await expect(client.makeRequest("/test")).rejects.toThrow(error);
+        expect(logError).toHaveBeenCalledExactlyOnceWith(
+          log,
+          expect.anything(),
+          expect.objectContaining({ statusText: shownStatusText })
+        );
+      }
+    );
+
     it("should describe a 200 whose body is not JSON as an unexpected response", async () => {
       mockFetch.mockResolvedValue(
         new Response("<html><body>OK</body></html>", {
