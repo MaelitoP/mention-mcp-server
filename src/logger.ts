@@ -35,7 +35,16 @@ const MAX_CAUSE_DEPTH = 5;
 const MAX_AGGREGATED_ERRORS = 3;
 const TRUNCATED = { truncated: true } as const;
 const UNREADABLE = { unreadable: true } as const;
-const MAX_LOGGED_JSON_LENGTH = 2000;
+const MAX_LOGGED_LENGTH = 2000;
+
+function stringForLog(value: unknown) {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  return value.length > MAX_LOGGED_LENGTH
+    ? `${value.slice(0, MAX_LOGGED_LENGTH).replace(/\p{Cs}$/u, "")}… [truncated]`
+    : value;
+}
 
 function describeError(error: unknown) {
   // Only the type of a non-Error value: it can hold secrets, or cycles that would void the whole entry.
@@ -43,9 +52,9 @@ function describeError(error: unknown) {
     return { type: typeof error };
   }
   return {
-    name: error.name,
-    message: error.message,
-    code: "code" in error && typeof error.code === "string" ? error.code : undefined,
+    name: stringForLog(error.name),
+    message: stringForLog(error.message),
+    code: "code" in error ? stringForLog(error.code) : undefined,
   };
 }
 
@@ -79,15 +88,15 @@ function valueForLog(value: unknown): unknown {
   if (json === undefined) {
     return undefined;
   }
-  return json.length > MAX_LOGGED_JSON_LENGTH
-    ? { ...TRUNCATED, length: json.length, json: json.slice(0, MAX_LOGGED_JSON_LENGTH) }
+  return json.length > MAX_LOGGED_LENGTH
+    ? { ...TRUNCATED, length: json.length, json: json.slice(0, MAX_LOGGED_LENGTH) }
     : JSON.parse(json);
 }
 
 function errorForLog(error: unknown) {
   try {
     return error instanceof Error
-      ? { ...summarizeError(error, 0), stack: error.stack }
+      ? { ...summarizeError(error, 0), stack: stringForLog(error.stack) }
       : valueForLog(error);
   } catch {
     return UNREADABLE;

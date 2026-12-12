@@ -515,6 +515,44 @@ describe("MentionAPIClient", () => {
       }
     );
 
+    const throwingOn = (property: string) =>
+      Object.defineProperty(new TypeError("terminated"), property, {
+        get() {
+          throw new Error(`${property} cannot be read`);
+        },
+      });
+
+    it.each([
+      {
+        label: "an error whose name getter throws",
+        networkError: throwingOn("name"),
+        reason: "terminated",
+      },
+      {
+        label: "an error whose message getter throws",
+        networkError: throwingOn("message"),
+        reason: "(unreadable error)",
+      },
+      {
+        label: "a value without a string form",
+        networkError: Object.create(null),
+        reason: "(unreadable error)",
+      },
+    ])("should report and log a network failure with $label", async ({ networkError, reason }) => {
+      mockFetch.mockRejectedValue(networkError);
+
+      await expect(client.makeRequest("/test")).rejects.toThrow(
+        new MentionApiNoResponseError(`Network request failed: ${reason}`, {
+          cause: networkError,
+        })
+      );
+      expect(logError).toHaveBeenCalledExactlyOnceWith(
+        `Network request failed: ${reason}`,
+        networkError,
+        expect.objectContaining({ endpoint: "/test", status: undefined })
+      );
+    });
+
     function stalledBody(signal: AbortSignal | null | undefined) {
       return new ReadableStream({
         start(controller) {

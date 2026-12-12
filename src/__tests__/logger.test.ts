@@ -231,6 +231,48 @@ describe("Logger", () => {
       ),
       logged: { unreadable: true },
     },
+    {
+      label: "an error whose message is not a string and cannot be encoded",
+      error: Object.assign(new Error("Request failed"), {
+        message: {
+          toJSON() {
+            throw new Error("message cannot be encoded");
+          },
+        },
+      }),
+      logged: { name: "Error", stack: expect.any(String) },
+    },
+    {
+      label: "an error whose message has 2000 characters, kept whole while its stack is cut",
+      error: new Error("z".repeat(2000)),
+      logged: {
+        name: "Error",
+        message: "z".repeat(2000),
+        stack: `Error: ${"z".repeat(1993)}… [truncated]`,
+      },
+    },
+    {
+      label: "an error whose message is cut inside an emoji",
+      error: new Error(`${"z".repeat(1999)}😀`),
+      logged: {
+        name: "Error",
+        message: `${"z".repeat(1999)}… [truncated]`,
+        stack: `Error: ${"z".repeat(1993)}… [truncated]`,
+      },
+    },
+    {
+      label: "an error whose name and code have more than 2000 characters",
+      error: Object.assign(new Error("Request failed"), {
+        name: "N".repeat(2001),
+        code: "C".repeat(2001),
+      }),
+      logged: {
+        name: `${"N".repeat(2000)}… [truncated]`,
+        message: "Request failed",
+        code: `${"C".repeat(2000)}… [truncated]`,
+        stack: expect.any(String),
+      },
+    },
     { label: "a circular object", error: circular, logged: { unreadable: true } },
     { label: "undefined", error: undefined, logged: undefined },
     {
