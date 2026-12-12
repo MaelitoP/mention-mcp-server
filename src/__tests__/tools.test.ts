@@ -687,12 +687,15 @@ describe("MCP server", () => {
         partial: false,
       },
       {
-        name: "the app data of get_account",
+        name: "the app data of get_account with control and format characters in a source code",
         tool: "get_account",
         args: {},
-        response: { account: { id: "test-account" }, alert_sources: { web: { name: "Web" } } },
+        response: {
+          account: { id: "test-account" },
+          alert_sources: { "w\u202eeb\u009b": { name: "Web" } },
+        },
         error:
-          "The Mention API returned an unexpected list of languages, sources and countries (alert_sources.web.hidden)",
+          "The Mention API returned an unexpected list of languages, sources and countries (alert_sources.w eb .hidden)",
         what: "list of languages, sources and countries",
         endpoint: "/app/data",
       },

@@ -281,9 +281,9 @@ describe("MentionAPIClient", () => {
       },
       {
         label:
-          "a 500 without a known reason whose body has line breaks, control and format characters",
+          "a 500 without a known reason whose body has line breaks, control and format characters and is above the cap until cleaned",
         status: 500,
-        body: { foo: "a\u2028b\u2029\u0085 c\u007f\u009b\u200bd\u202e\u2066e" },
+        body: { foo: `a\u2028b\u2029\u0085 c\u007f\u009b${"\u200b".repeat(2000)}d\u202e\u2066e` },
         error: new MentionApiError('HTTP 500: Internal Server Error - {"foo":"a b c d e"}', {
           status: 500,
         }),
@@ -295,15 +295,19 @@ describe("MentionAPIClient", () => {
         error: new MentionApiError('HTTP 502 - {"foo":1}', { status: 502 }),
       },
       {
-        label: "a 400 whose message has line breaks, control and format characters",
+        label:
+          "a 400 whose message has line breaks, control and format characters, variation selectors and a lone surrogate",
         status: 400,
         body: {
           message:
-            "\u202eFirst\u2028\u0085second\u2029\u001b[31mthird\u0000\u001f\u007f\u009b\u200b\u2066end\u{e0041}",
+            "\u202eFirst\u2028\u0085second\u2029\u001b[31mthird\u0000\u001f\u007f\u009b\u200b\u2066fourth\ufe0f\u{e0100}fifth\ud800end\u{e0041}",
         },
-        error: new MentionApiError("Mention API Error (HTTP 400): First second [31mthird end", {
-          status: 400,
-        }),
+        error: new MentionApiError(
+          "Mention API Error (HTTP 400): First second [31mthird fourth fifth end",
+          {
+            status: 400,
+          }
+        ),
       },
       {
         label: "a 400 whose message is above the cap, on several lines and cut within an emoji",
@@ -793,6 +797,12 @@ describe("MentionAPIClient", () => {
         label: "a message above the cap",
         networkError: new TypeError("m".repeat(1_000_000)),
         reason: `${"m".repeat(2000)}… [truncated]`,
+      },
+      {
+        label:
+          "a message with line breaks, control and format characters, above the cap until cleaned",
+        networkError: new TypeError(`\u202efetch\u2028\u001b[31mfailed${"\u200b".repeat(2000)}`),
+        reason: "fetch [31mfailed",
       },
     ])("should report and log a network failure with $label", async ({ networkError, reason }) => {
       mockFetch.mockRejectedValue(networkError);
