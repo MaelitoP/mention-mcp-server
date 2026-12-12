@@ -94,6 +94,20 @@ describe("MentionAPIClient", () => {
     );
 
     it.each([
+      { method: undefined, redirect: "follow" },
+      { method: "POST", redirect: "manual" },
+    ])("should send redirect $redirect for method $method", async ({ method, redirect }) => {
+      mockFetch.mockResolvedValue(Response.json({}));
+
+      await client.makeRequest("/test", { method });
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        "https://api.test.com/test",
+        expect.objectContaining({ redirect })
+      );
+    });
+
+    it.each([
       { label: "204", status: 204, body: null },
       { label: "200 with an empty body", status: 200, body: "" },
     ])("should resolve to null for a $label response", async ({ status, body }) => {
