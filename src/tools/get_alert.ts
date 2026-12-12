@@ -1,7 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { apiPath, type MentionAPIClient, parseResponse } from "../api-client.js";
+import { apiPath, type MentionAPIClient } from "../api-client.js";
 import { logInfo } from "../logger.js";
-import { AlertResponseSchema, GetAlertArgsSchema } from "../types.js";
+import { GetAlertArgsSchema } from "../types.js";
+import { parseRequestedAlert } from "./alert_response.js";
 import { alertSettings } from "./alert_settings.js";
 
 export function registerGetAlertTool(server: McpServer, apiClient: MentionAPIClient) {
@@ -18,16 +19,15 @@ export function registerGetAlertTool(server: McpServer, apiClient: MentionAPICli
       const accountId = await apiClient.getAccountId();
 
       const endpoint = apiPath`/accounts/${accountId}/alerts/${alert_id}`;
-      const data = parseResponse(
-        AlertResponseSchema,
+      const alert = parseRequestedAlert(
         await apiClient.makeRequest(endpoint, { signal: ctx.mcpReq.signal }),
-        { what: "alert", endpoint }
+        { alertId: alert_id, endpoint }
       );
 
       logInfo("Alert retrieved", { accountId, alertId: alert_id });
 
       return {
-        content: [{ type: "text", text: JSON.stringify(alertSettings(data.alert)) }],
+        content: [{ type: "text", text: JSON.stringify(alertSettings(alert)) }],
       };
     }
   );
