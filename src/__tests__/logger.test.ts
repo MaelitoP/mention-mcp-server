@@ -46,10 +46,10 @@ describe("Logger", () => {
     ]);
   });
 
-  it("should escape control and format characters in the line and give them back when it is parsed", () => {
+  it("should escape unsafe characters (control and format characters, U+2028 and U+2029) in the line and give them back when it is parsed", () => {
     const { stderr, entries } = captureOutput();
-    const text = "a\\\u007fb\u009bc\u202ed\u{E0041}e";
-    const escapedLine = expect.stringMatching(/^[^\p{Cc}\p{Cf}]*\n$/u);
+    const text = "a\\\u007fb\u009bc\u202ed\u{E0041}e\u2028f\u2029g";
+    const escapedLine = expect.stringMatching(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*\n$/u);
 
     logError(text, new Error(text), { [text]: text });
     logError(text, undefined, {
@@ -59,7 +59,7 @@ describe("Logger", () => {
     });
 
     expect(String(stderr.mock.calls[0][0])).toContain(
-      String.raw`a\\\u007fb\u009bc\u202ed\udb40\udc41e`
+      String.raw`a\\\u007fb\u009bc\u202ed\udb40\udc41e\u2028f\u2029g`
     );
     expect(stderr.mock.calls.map(([chunk]) => chunk)).toEqual([escapedLine, escapedLine]);
     expect(entries()).toEqual([

@@ -43,11 +43,11 @@ function write(level: Level, msg: string, fields: Fields) {
 
   const error = errorForLog(fields.error);
   const line = serialize(new Date().toISOString(), level, msg, { ...fields, error });
-  process.stderr.write(`${escapeControlAndFormatCharacters(line)}\n`);
+  process.stderr.write(`${escapeUnsafeCharacters(line)}\n`);
 }
 
-function escapeControlAndFormatCharacters(json: string) {
-  return json.replace(/[\p{Cc}\p{Cf}]/gu, (character) =>
+function escapeUnsafeCharacters(json: string) {
+  return json.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (character) =>
     character
       .split("")
       .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)
