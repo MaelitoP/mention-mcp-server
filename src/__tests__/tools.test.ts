@@ -64,6 +64,10 @@ function errorResult(text: string | RegExp) {
 }
 
 const blankQueryStringError = "Expected a query with a character other than whitespace";
+const blankNameError = "Expected a name with a character other than whitespace";
+const blankKeywordError = "Expected a keyword with a character other than whitespace";
+const blankSourceError = "Expected a source code with a character other than whitespace";
+const longQueryStringError = "Too big: expected string to have <=1700 characters";
 
 const retryWarning = "Do not call create_alert again for it: call list_alerts to find it.";
 
@@ -307,12 +311,23 @@ describe("MCP server", () => {
     });
 
     it.each(["create_alert", "update_alert"])(
-      "should publish the minimums of query_string, included_keywords and sources on %s",
+      "should publish the bounds of name, query_string, the keyword lists and sources on %s",
       async (name) => {
         const { tools } = await client.listTools();
         const tool = tools.find((t) => t.name === name);
 
-        expect(tool?.inputSchema).toHaveProperty("properties.query_string.pattern", "\\S");
+        for (const path of [
+          "name",
+          "query_string",
+          "included_keywords.items",
+          "required_keywords.items",
+          "excluded_keywords.items",
+          "sources.items",
+        ]) {
+          expect(tool?.inputSchema).toHaveProperty(`properties.${path}.pattern`, "\\S");
+        }
+        expect(tool?.inputSchema).toHaveProperty("properties.name.maxLength", 255);
+        expect(tool?.inputSchema).toHaveProperty("properties.query_string.maxLength", 1700);
         expect(tool?.inputSchema).toHaveProperty("properties.included_keywords.minItems", 1);
         expect(tool?.inputSchema).toHaveProperty("properties.sources.minItems", 1);
       }
@@ -1882,24 +1897,26 @@ describe("MCP server", () => {
 
     it.each([
       {
-        name: "a basic alert with the settings passed",
+        name: "a basic alert with the settings passed, untrimmed",
         args: {
+          name: " Example Corp ",
           included_keywords: ["Example Corp", "examplecorp"],
-          required_keywords: ["launch"],
+          required_keywords: [" launch"],
           excluded_keywords: ["Example Corpus"],
           monitored_website: monitoredWebsite,
           languages: ["en", "fr"],
           countries: ["GB"],
-          sources: ["news", "web"],
+          sources: ["news", "web "],
         },
         body: {
+          name: " Example Corp ",
           languages: ["en", "fr"],
           countries: ["GB"],
-          sources: ["news", "web"],
+          sources: ["news", "web "],
           query: {
             type: "basic",
             included_keywords: ["Example Corp", "examplecorp"],
-            required_keywords: ["launch"],
+            required_keywords: [" launch"],
             excluded_keywords: ["Example Corpus"],
             monitored_website: monitoredWebsite,
           },
@@ -1994,9 +2011,38 @@ describe("MCP server", () => {
         error: `query_string: ${blankQueryStringError}`,
       },
       {
+        name: "a query_string over 1700 characters",
+        args: { query_string: "a".repeat(1701) },
+        error: `query_string: ${longQueryStringError}`,
+      },
+      {
         name: "an empty sources",
         args: { included_keywords: ["Example Corp"], sources: [] },
         error: "sources: Too small: expected array to have >=1 items",
+      },
+      {
+        name: "an empty name",
+        args: { name: "", included_keywords: ["Example Corp"] },
+        error: `name: ${blankNameError}`,
+      },
+      {
+        name: "a blank name",
+        args: { name: "   ", included_keywords: ["Example Corp"] },
+        error: `name: ${blankNameError}`,
+      },
+      {
+        name: "a blank keyword in each keyword list",
+        args: {
+          included_keywords: ["Example Corp", " "],
+          required_keywords: [""],
+          excluded_keywords: ["\t"],
+        },
+        error: `included_keywords.1: ${blankKeywordError}, required_keywords.0: ${blankKeywordError}, excluded_keywords.0: ${blankKeywordError}`,
+      },
+      {
+        name: "a blank source code",
+        args: { included_keywords: ["Example Corp"], sources: ["web", " "] },
+        error: `sources.1: ${blankSourceError}`,
       },
     ])("should reject a call with $name and send no request", async ({ args, error }) => {
       const result = await callTool("create_alert", {
@@ -2257,6 +2303,36 @@ describe("MCP server", () => {
         name: "a blank query_string",
         args: { alert_id: "2000123", query_string: "   " },
         error: `query_string: ${blankQueryStringError}`,
+      },
+      {
+        name: "a query_string over 1700 characters",
+        args: { alert_id: "2000123", query_string: "a".repeat(1701) },
+        error: `query_string: ${longQueryStringError}`,
+      },
+      {
+        name: "an empty name",
+        args: { alert_id: "2000123", name: "" },
+        error: `name: ${blankNameError}`,
+      },
+      {
+        name: "a blank name",
+        args: { alert_id: "2000123", name: "   " },
+        error: `name: ${blankNameError}`,
+      },
+      {
+        name: "a blank keyword in each keyword list",
+        args: {
+          alert_id: "2000123",
+          included_keywords: [""],
+          required_keywords: ["launch", "\t"],
+          excluded_keywords: [" "],
+        },
+        error: `included_keywords.0: ${blankKeywordError}, required_keywords.1: ${blankKeywordError}, excluded_keywords.0: ${blankKeywordError}`,
+      },
+      {
+        name: "a blank source code",
+        args: { alert_id: "2000123", sources: [""] },
+        error: `sources.0: ${blankSourceError}`,
       },
     ])("should reject a call with $name and send no request", async ({ args, error }) => {
       const result = await callTool("update_alert", args);

@@ -220,12 +220,26 @@ const DEFAULT_ALERT_SOURCES = [
 
 const AlertQueryStringSchema = z
   .string()
-  .regex(/\S/, "Expected a query with a character other than whitespace");
+  .regex(/\S/, "Expected a query with a character other than whitespace")
+  .max(1700);
+
+const AlertNameSchema = z
+  .string()
+  .regex(/\S/, "Expected a name with a character other than whitespace")
+  .max(255);
+
+const AlertKeywordSchema = z
+  .string()
+  .regex(/\S/, "Expected a keyword with a character other than whitespace");
+
+const AlertSourceCodeSchema = z
+  .string()
+  .regex(/\S/, "Expected a source code with a character other than whitespace");
 
 export const CreateAlertArgsSchema = z
   .object({
     group_id: z.string().describe("Group to create the alert in: a group id from get_account"),
-    name: z.string().min(1).max(255).describe("Alert name, 1-255 characters"),
+    name: AlertNameSchema.describe("Alert name, 1-255 characters"),
     description: z.string().max(1000).optional().describe("Alert description, max 1000 characters"),
     color: z
       .string()
@@ -233,20 +247,20 @@ export const CreateAlertArgsSchema = z
       .optional()
       .describe("Alert color code, e.g. '#05e363'"),
     included_keywords: z
-      .array(z.string())
+      .array(AlertKeywordSchema)
       .min(1)
       .optional()
       .describe(
         "Basic alert: a mention must contain at least one of these keywords. Required unless query_string is passed, and cannot be combined with it."
       ),
     required_keywords: z
-      .array(z.string())
+      .array(AlertKeywordSchema)
       .optional()
       .describe(
         "Basic alert: a mention must contain all of these keywords. Cannot be combined with query_string."
       ),
     excluded_keywords: z
-      .array(z.string())
+      .array(AlertKeywordSchema)
       .optional()
       .describe(
         "Basic alert: a mention must contain none of these keywords. Cannot be combined with query_string."
@@ -282,7 +296,7 @@ export const CreateAlertArgsSchema = z
         "Country codes from get_account's countries (two capital letters, such as US or FR), at most 5: only mentions from these countries are tracked. Leave out to track every country. Ignored on an advanced alert: use source_country: in query_string."
       ),
     sources: z
-      .array(z.string())
+      .array(AlertSourceCodeSchema)
       .min(1)
       .default(DEFAULT_ALERT_SOURCES)
       .describe(
@@ -310,7 +324,7 @@ export const CreateAlertArgsSchema = z
 export const UpdateAlertArgsSchema = z
   .object({
     alert_id: AlertIdStringSchema.describe("The alert to update: an alert id from list_alerts"),
-    name: z.string().min(1).max(255).optional().describe("New alert name (1-255 characters)"),
+    name: AlertNameSchema.optional().describe("New alert name (1-255 characters)"),
     description: z
       .string()
       .max(1000)
@@ -322,20 +336,20 @@ export const UpdateAlertArgsSchema = z
       .optional()
       .describe("New alert color code"),
     included_keywords: z
-      .array(z.string())
+      .array(AlertKeywordSchema)
       .min(1)
       .optional()
       .describe(
         "Keywords to include. Basic alerts only. Replaces the alert's list; leave out to keep it."
       ),
     required_keywords: z
-      .array(z.string())
+      .array(AlertKeywordSchema)
       .optional()
       .describe(
         "Required keywords. Basic alerts only. Replaces the alert's list; leave out to keep it, or send an empty list to clear it."
       ),
     excluded_keywords: z
-      .array(z.string())
+      .array(AlertKeywordSchema)
       .optional()
       .describe(
         "Excluded keywords. Basic alerts only. Replaces the alert's list; leave out to keep it."
@@ -357,7 +371,7 @@ export const UpdateAlertArgsSchema = z
         "Country codes from get_account's countries (two capital letters, such as US or FR), at most 5: only mentions from these countries are tracked. Ignored on an advanced alert: use source_country: in query_string."
       ),
     sources: z
-      .array(z.string())
+      .array(AlertSourceCodeSchema)
       .min(1)
       .optional()
       .describe("Sources to monitor, from get_account's sources."),

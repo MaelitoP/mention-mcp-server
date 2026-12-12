@@ -118,6 +118,21 @@ describe("Schema Validation", () => {
     expect(() => schema.parse({ ...args, countries: [...countries, "PT"] })).toThrow();
   });
 
+  it.each([
+    {
+      name: "CreateAlertArgsSchema",
+      schema: CreateAlertArgsSchema,
+      args: { group_id: "group-123", name: "Test Alert" },
+    },
+    { name: "UpdateAlertArgsSchema", schema: UpdateAlertArgsSchema, args: { alert_id: "2000123" } },
+  ])(
+    "should accept a query_string of 1700 code points and reject 1701 in $name",
+    ({ schema, args }) => {
+      expect(() => schema.parse({ ...args, query_string: "😀".repeat(1700) })).not.toThrow();
+      expect(() => schema.parse({ ...args, query_string: "😀".repeat(1701) })).toThrow();
+    }
+  );
+
   it.each(Object.entries(types).filter(([name]) => name.endsWith("ArgsSchema")))(
     "should convert %s to JSON Schema in the default output mode",
     (_name, schema) => {
