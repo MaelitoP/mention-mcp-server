@@ -146,7 +146,7 @@ const MonitoredPagesSchema = z
   .nullish()
   .catch(undefined);
 
-export const AlertSchema = z.object({
+const AlertSchema = z.object({
   // So get_alert, create_alert, update_alert and list_alerts never return an alert id the others reject.
   id: AlertIdStringSchema,
   name: z.string(),
