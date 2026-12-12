@@ -17,7 +17,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isTimeout(error: unknown): boolean {
-  return error instanceof Error && error.name === "TimeoutError";
+  try {
+    return error instanceof Error && error.name === "TimeoutError";
+  } catch {
+    return false;
+  }
+}
+
+function thrownErrorText(error: unknown): string {
+  try {
+    return String(error instanceof Error ? error.message : error);
+  } catch {
+    return "(unreadable error)";
+  }
 }
 
 export class MentionApiError extends Error {
@@ -319,7 +331,7 @@ export class MentionAPIClient {
         throw requestError("Request cancelled");
       }
 
-      const errorMsg = `Network request failed: ${error instanceof Error ? error.message : String(error)}`;
+      const errorMsg = `Network request failed: ${thrownErrorText(error)}`;
       logError(errorMsg, error, { requestId, endpoint, status });
       throw requestError(errorMsg);
     }
