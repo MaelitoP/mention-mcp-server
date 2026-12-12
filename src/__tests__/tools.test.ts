@@ -712,6 +712,28 @@ describe("MCP server", () => {
         what: "list of languages, sources and countries",
         endpoint: "/app/data",
       },
+      {
+        name: "a source code over the cap, cut before its spaces are cleaned, in the app data of get_account",
+        tool: "get_account",
+        args: {},
+        response: {
+          account: { id: "test-account" },
+          alert_sources: { ["a".repeat(1980) + " ".repeat(100)]: { name: "Web" } },
+        },
+        error: `The Mention API returned an unexpected list of languages, sources and countries (alert_sources.${"a".repeat(1980)} … [truncated])`,
+        what: "list of languages, sources and countries",
+        endpoint: "/app/data",
+      },
+      {
+        name: "a source code ending in a space in the app data of get_account",
+        tool: "get_account",
+        args: {},
+        response: { account: { id: "test-account" }, alert_sources: { "web ": null } },
+        error:
+          "The Mention API returned an unexpected list of languages, sources and countries (alert_sources.web)",
+        what: "list of languages, sources and countries",
+        endpoint: "/app/data",
+      },
     ])(
       "should report $name as an unexpected API response and log its first issue with its endpoint",
       async ({ tool, args, response, error, what, endpoint, partial }) => {
