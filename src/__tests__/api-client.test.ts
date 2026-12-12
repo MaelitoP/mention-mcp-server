@@ -161,7 +161,7 @@ describe("MentionApiClient", () => {
       {
         label: "a 403 with a message field",
         status: 403,
-        body: { code: 403, message: reason },
+        body: { code: 403, message: reason, max_alerts_reached: true },
         error: new MentionApiError(`Access denied: ${reason}`, { status: 403 }),
       },
       {
@@ -179,8 +179,17 @@ describe("MentionApiClient", () => {
       {
         label: "a 403 without a reason",
         status: 403,
-        body: {},
+        body: { max_alerts_reached: "true" },
         error: new MentionApiError("Access denied", { status: 403 }),
+      },
+      {
+        label: "a 403 at the alert limit whose message is whitespace only",
+        status: 403,
+        body: { message: " ", max_alerts_reached: true },
+        error: new MentionApiError(
+          "Access denied: The account has reached its alert limit (get_account's max_alerts)",
+          { status: 403 }
+        ),
       },
       {
         label: "a 400 with a field error",
@@ -257,6 +266,15 @@ describe("MentionApiClient", () => {
         },
         error: new MentionApiError(
           "Mention API Error (HTTP 400): Syntax error, unexpected EOF on line 1, column 18 (at line 1, column 18)\nSyntax error, unexpected EOF on line 2, column 5 (at line 2, column 5)\nname: This value should not be blank.",
+          { status: 400 }
+        ),
+      },
+      {
+        label: "a 400 at the alert limit without a form error",
+        status: 400,
+        body: { form: { children: { name: [] } }, max_alerts_reached: true, boolean_errors: [] },
+        error: new MentionApiError(
+          "Mention API Error (HTTP 400): The account has reached its alert limit (get_account's max_alerts)",
           { status: 400 }
         ),
       },

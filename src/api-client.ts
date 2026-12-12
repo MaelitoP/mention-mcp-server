@@ -231,7 +231,12 @@ export function errorReason(body: unknown): string | undefined {
       break;
     }
   }
-  return reason ? capped(reason) : undefined;
+  if (reason) {
+    return capped(reason);
+  }
+  return isRecord(body) && body.max_alerts_reached === true
+    ? "The account has reached its alert limit (get_account's max_alerts)"
+    : undefined;
 }
 
 export class MentionApiClient {
