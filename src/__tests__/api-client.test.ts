@@ -644,52 +644,72 @@ describe("MentionAPIClient", () => {
         reason: "(unreadable error)",
       },
       {
+        label: "a proxy whose prototype cannot be read",
+        networkError: new Proxy(new TypeError("terminated"), {
+          getPrototypeOf() {
+            throw new Error("prototype cannot be read");
+          },
+        }),
+        reason: "(unreadable error)",
+      },
+      {
         label: "a message above the cap",
         networkError: new TypeError("m".repeat(1_000_000)),
         reason: `${"m".repeat(2000)}… [truncated]`,
       },
     ])("should report and log a network failure with $label", async ({ networkError, reason }) => {
       mockFetch.mockRejectedValue(networkError);
+      const sameError = expect.toSatisfy((value: unknown) => value === networkError);
 
       await expect(client.makeRequest("/test")).rejects.toThrow(
-        new MentionApiNoResponseError(`Network request failed: ${reason}`, {
-          cause: networkError,
-        })
+        new MentionApiNoResponseError(`Network request failed: ${reason}`, { cause: sameError })
       );
       expect(logError).toHaveBeenCalledExactlyOnceWith(
         `Network request failed: ${reason}`,
-        networkError,
+        sameError,
         expect.objectContaining({ endpoint: "/test", status: undefined })
       );
     });
 
-    function stalledBody(signal: AbortSignal | null | undefined) {
+    function stalledBody(signal: AbortSignal | null | undefined, reason?: unknown) {
       return new ReadableStream({
         start(controller) {
-          signal?.addEventListener("abort", () => controller.error(signal.reason));
+          signal?.addEventListener("abort", () => controller.error(reason ?? signal.reason));
         },
       });
     }
 
+    const timedOut = expect.objectContaining({ name: "TimeoutError" });
+    const nameThrowingError = throwingOn("name");
+
     it.each([
-      { label: "without a caller signal", options: {} },
-      { label: "with a caller signal", options: { signal: new AbortController().signal } },
+      { label: "without a caller signal", options: {}, cause: timedOut },
+      {
+        label: "with a caller signal",
+        options: { signal: new AbortController().signal },
+        cause: timedOut,
+      },
+      {
+        label: "with an error whose name getter throws",
+        options: {},
+        reason: nameThrowingError,
+        cause: nameThrowingError,
+      },
     ])(
       "should time out when the response body stalls, $label",
       { timeout: 1000 },
-      async ({ options }) => {
+      async ({ options, reason, cause }) => {
         const slowClient = new MentionAPIClient({ ...config, requestTimeout: 10 }, "1.2.3");
-        mockFetch.mockImplementation(async (_url, init) => new Response(stalledBody(init?.signal)));
+        mockFetch.mockImplementation(
+          async (_url, init) => new Response(stalledBody(init?.signal, reason))
+        );
 
         await expect(slowClient.makeRequest("/test", options)).rejects.toThrow(
-          new MentionApiError("Request timeout", {
-            status: 200,
-            cause: expect.objectContaining({ name: "TimeoutError" }),
-          })
+          new MentionApiError("Request timeout", { status: 200, cause })
         );
         expect(logError).toHaveBeenCalledExactlyOnceWith(
           "Request timeout",
-          expect.objectContaining({ name: "TimeoutError" }),
+          cause,
           expect.objectContaining({ endpoint: "/test", status: 200, timeout: 10 })
         );
       }

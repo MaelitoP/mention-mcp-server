@@ -32,6 +32,14 @@ function thrownErrorText(error: unknown): string {
   }
 }
 
+function isMentionApiError(error: unknown): boolean {
+  try {
+    return error instanceof MentionApiError;
+  } catch {
+    return false;
+  }
+}
+
 export class MentionApiError extends Error {
   readonly status: number | undefined;
 
@@ -317,7 +325,7 @@ export class MentionAPIClient {
       logDebug("API request successful", { requestId, endpoint });
       return responseData;
     } catch (error) {
-      if (error instanceof MentionApiError) {
+      if (isMentionApiError(error)) {
         throw error;
       }
       const requestError = (message: string) =>
@@ -325,7 +333,7 @@ export class MentionAPIClient {
           ? new MentionApiNoResponseError(message, { cause: error })
           : new MentionApiError(message, { status, cause: error });
 
-      if (isTimeout(error)) {
+      if (timeoutSignal.aborted || isTimeout(error)) {
         const errorMsg = "Request timeout";
         logError(errorMsg, error, {
           requestId,
