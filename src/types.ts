@@ -199,12 +199,7 @@ export const AlertsResponseSchema = z.object({
 
 export const AlertResponseSchema = z.object({ alert: AlertSchema });
 
-// .int() rejects a number beyond Number.MAX_SAFE_INTEGER, which JSON.parse may have rounded to another alert's id; the regex alone would accept it.
-const ReturnedAlertIdSchema = z
-  .union([z.string(), z.number().int().transform(String)])
-  .pipe(AlertIdParamSchema);
-
-export const AlertIdSchema = z.object({ id: ReturnedAlertIdSchema });
+export const AlertIdSchema = AlertSchema.pick({ id: true });
 
 export const AlertIdResponseSchema = z.object({ alert: AlertIdSchema });
 
@@ -718,6 +713,11 @@ function isJsonObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+// A stats entry's alert_id may be a JSON number, unlike every other alert id the Mention API sends. .int() rejects one beyond Number.MAX_SAFE_INTEGER, but not a fractional literal that JSON.parse already rounded to an integer.
+const StatsEntryAlertIdSchema = z
+  .union([z.string(), z.number().int().transform(String)])
+  .pipe(AlertIdParamSchema);
+
 export const StatsAlertIdsResponseSchema = z.looseObject({
   // Not z.record: parseResponse prints the issue path, which a key schema would fill with the failing key, and z.record drops a "__proto__" key before the key check can reject it.
   stats: z
@@ -744,7 +744,7 @@ export const StatsAlertIdsResponseSchema = z.looseObject({
           });
           return;
         }
-        if ("alert_id" in entry && ReturnedAlertIdSchema.safeParse(entry.alert_id).data !== key) {
+        if ("alert_id" in entry && StatsEntryAlertIdSchema.safeParse(entry.alert_id).data !== key) {
           ctx.addIssue({
             code: "custom",
             message: "Expected alert_id to be its key",
