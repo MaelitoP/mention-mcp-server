@@ -34,7 +34,9 @@ TypeScript 7 no longer ships `tsserver`, so an editor that loads the project's T
 
 ### Upgrading Biome
 
-`npm run lint` and `npm run check` fail on Biome errors and warnings, not on infos. A recommended rule whose default severity is info fails them only once `biome.json` sets it to `"error"`, and a Biome release can add such rules. After upgrading `@biomejs/biome`, run this from the repository root. It takes the rule names from `node_modules/@biomejs/biome/configuration_schema.json`, runs `biome explain <rule>` on each (about half a minute in all), and prints the rules outside the nursery group that it shows as "This rule is recommended" with "Default severity: info" and that `biome.json` does not configure yet. It fails when no rule matches, which means the wording of `biome explain` changed:
+After upgrading `@biomejs/biome`, first run `node_modules/.bin/biome migrate --write` from the repository root. It updates `biome.json` for the new version, including the version in its `$schema` URL and deprecated options. `npm run check` and CI do not catch either one left behind: a `$schema` that names an older version or a deprecated option only gives an info diagnostic, such as "The configuration schema version does not match the CLI version". When the migration changes more than the URL, it can indent `biome.json` with tabs, which `npm run check` then reports: run `npm run format` afterwards.
+
+`npm run lint` and `npm run check` fail on Biome errors and warnings, not on infos. A recommended rule whose default severity is info fails them only once `biome.json` sets it to `"error"`, and a Biome release can add such rules. After `biome migrate`, run this from the repository root. It takes the rule names from `node_modules/@biomejs/biome/configuration_schema.json`, runs `biome explain <rule>` on each (about half a minute in all), and prints the rules outside the nursery group that it shows as "This rule is recommended" with "Default severity: info" and that `biome.json` does not configure yet. It fails when no rule matches, which means the wording of `biome explain` changed:
 
 ```bash
 node -e '
