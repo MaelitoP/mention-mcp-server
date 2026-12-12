@@ -188,6 +188,77 @@ describe("Logger", () => {
     }
   );
 
+  const withThrowingGetter = <T extends object>(target: T, property: string) =>
+    Object.defineProperty(target, property, {
+      get() {
+        throw new Error(`${property} cannot be read`);
+      },
+    });
+
+  it.each([
+    {
+      label: "an error with a throwing code getter",
+      error: withThrowingGetter(new Error("Request failed"), "code"),
+      logged: { unreadable: true },
+    },
+    {
+      label: "an error with a throwing stack getter",
+      error: withThrowingGetter(new Error("Request failed"), "stack"),
+      logged: { unreadable: true },
+    },
+    {
+      label: "an error with a throwing cause getter",
+      error: withThrowingGetter(new Error("Request failed"), "cause"),
+      logged: { unreadable: true },
+    },
+    {
+      label: "an error whose cause has a throwing message getter",
+      error: new Error("Request failed", {
+        cause: withThrowingGetter(new Error("boom"), "message"),
+      }),
+      logged: { unreadable: true },
+    },
+    {
+      label: "an aggregate error with a throwing errors getter",
+      error: withThrowingGetter(new AggregateError([], "retrying"), "errors"),
+      logged: { unreadable: true },
+    },
+    {
+      label: "an aggregate error whose error has a throwing name getter",
+      error: new AggregateError(
+        [refused("::1"), withThrowingGetter(new Error("boom"), "name")],
+        ""
+      ),
+      logged: { unreadable: true },
+    },
+    { label: "a circular object", error: circular, logged: { unreadable: true } },
+    { label: "undefined", error: undefined, logged: undefined },
+    {
+      label: "an object of 2000 characters of JSON",
+      error: { body: "x".repeat(1989) },
+      logged: { body: "x".repeat(1989) },
+    },
+    {
+      label: "an object of more than 2000 characters of JSON",
+      error: { body: "x".repeat(1990) },
+      logged: { truncated: true, length: 2001, json: `{"body":"${"x".repeat(1990)}"` },
+    },
+  ])("should log $label with the message and context", ({ error, logged }) => {
+    const { entries } = captureOutput();
+
+    logError("Request failed", error, { endpoint: "/test" });
+
+    expect(entries()).toEqual([
+      {
+        time: expect.any(String),
+        level: "error",
+        msg: "Request failed",
+        context: { endpoint: "/test" },
+        error: logged,
+      },
+    ]);
+  });
+
   it.each([
     { level: undefined, expected: ["info", "warn"] },
     { level: "verbose", expected: ["info", "warn"] },
@@ -207,12 +278,20 @@ describe("Logger", () => {
     );
   });
 
-  it("should still write the message when the context cannot be serialized", () => {
+  it.each([
+    { label: "has a cycle", context: circular },
+    {
+      label: "throws a value without a string form",
+      context: {
+        get endpoint() {
+          throw Object.create(null);
+        },
+      },
+    },
+  ])("should still write the message when the context $label", ({ context }) => {
     const { entries } = captureOutput();
-    const circular: Record<string, unknown> = {};
-    circular.self = circular;
 
-    logError("Tool call failed", new Error("boom"), circular);
+    logError("Tool call failed", new Error("boom"), context);
 
     expect(entries()).toEqual([
       expect.objectContaining({ level: "error", msg: "Tool call failed" }),
