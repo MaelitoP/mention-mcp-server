@@ -83,8 +83,8 @@ export function parseResponse<T>(
 }
 
 export function withFirstIssuePath(text: string, error: ZodError): string {
-  const path = error.issues[0]?.path.map(String).join(".");
-  return path ? `${text} (${singleSpaced(path)})` : text;
+  const path = singleSpaced(capped(error.issues[0]?.path.map(String).join(".") ?? "")).trim();
+  return path ? `${text} (${path})` : text;
 }
 
 const MAX_ERROR_TEXT_LENGTH = 2000;
