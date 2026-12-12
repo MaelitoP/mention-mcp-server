@@ -753,30 +753,42 @@ describe("MentionApiClient", () => {
 
     it.each([
       {
+        failure: "a network error",
         phase: "before a response",
+        cause: new TypeError("terminated"),
         status: undefined,
         respond: (error: Error) => Promise.reject(error),
         error: (cause: Error) =>
           new MentionApiNoResponseError("Network request failed: terminated", { cause }),
       },
       {
+        failure: "a network error",
         phase: "while reading a 200 body",
+        cause: new TypeError("terminated"),
         status: 200,
         respond: async (error: Error) =>
           new Response(new ReadableStream({ start: (controller) => controller.error(error) })),
         error: (cause: Error) =>
           new MentionApiError("Network request failed: terminated", { status: 200, cause }),
       },
+      {
+        failure: "a TimeoutError",
+        phase: "before a response",
+        cause: timeout,
+        status: undefined,
+        respond: (error: Error) => Promise.reject(error),
+        error: (cause: Error) => new MentionApiNoResponseError("Request timeout", { cause }),
+      },
     ])(
-      "should report a network error $phase with its status",
-      async ({ status, respond, error }) => {
-        const networkError = new TypeError("terminated");
-        mockFetch.mockImplementation(() => respond(networkError));
+      "should report $failure $phase with its status",
+      async ({ cause, status, respond, error }) => {
+        mockFetch.mockImplementation(() => respond(cause));
+        const expected = error(cause);
 
-        await expect(client.makeRequest("/test")).rejects.toThrow(error(networkError));
+        await expect(client.makeRequest("/test")).rejects.toThrow(expected);
         expect(logError).toHaveBeenCalledExactlyOnceWith(
-          "Network request failed: terminated",
-          networkError,
+          expected.message,
+          cause,
           expect.objectContaining({ endpoint: "/test", status })
         );
       }
