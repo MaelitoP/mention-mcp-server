@@ -4,7 +4,11 @@ import type { AddressInfo } from "node:net";
 import { Client, InMemoryTransport, ProtocolErrorCode } from "@modelcontextprotocol/client";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { afterEach, beforeEach, describe, expect, it, type Mock, onTestFinished, vi } from "vitest";
-import { MentionApiClient } from "../api-client.js";
+import {
+  MentionApiClient,
+  MentionApiError,
+  MentionApiResponseTooLargeError,
+} from "../api-client.js";
 import { logError, logInfo, logWarn } from "../logger.js";
 import { createServer } from "../server.js";
 import { CreateAlertArgsSchema, UpdateAlertArgsSchema } from "../types.js";
@@ -68,6 +72,9 @@ const blankNameError = "Expected a name with a character other than whitespace";
 const blankKeywordError = "Expected a keyword with a character other than whitespace";
 const blankSourceError = "Expected a source code with a character other than whitespace";
 const longQueryStringError = "Too big: expected string to have <=1700 characters";
+const overLimitMessage =
+  "The Mention API returned an unexpected response: the body is over 16777216 bytes";
+const tooLarge = new MentionApiResponseTooLargeError(overLimitMessage, { status: 200 });
 
 const retryWarning = "Do not call create_alert again for it: call list_alerts to find it.";
 
@@ -578,6 +585,66 @@ describe("MCP server", () => {
         expect(result).toEqual(textResult(`Maximum call stack size exceeded\n${note}`));
       }
     );
+
+    const notJson = "The Mention API returned an unexpected response: the body is not JSON";
+
+    it.each([
+      {
+        name: "advise list_alerts without limit to pass one when the response is over the body limit",
+        tool: "list_alerts",
+        args: {},
+        error: tooLarge,
+        text: `${overLimitMessage}\nCall list_alerts again with a limit such as 10: fewer alerts per page make a smaller response.`,
+      },
+      {
+        name: "advise list_alerts with cursor to lower limit and start again from the first page when the response is over the body limit",
+        tool: "list_alerts",
+        args: { limit: 50, cursor: "next" },
+        error: tooLarge,
+        text: `${overLimitMessage}\nCall list_alerts again with a limit below 50 and without cursor, which starts again from the first page: fewer alerts per page make a smaller response.`,
+      },
+      {
+        name: "advise search_mentions to lower limit when the first page of a reach order is over the body limit",
+        tool: "search_mentions",
+        args: { alert_id: "2000001", limit: 50, sort: "direct_reach" },
+        error: tooLarge,
+        text: `${overLimitMessage}\nCall search_mentions again with a limit below 50: fewer mentions per page make a smaller response.`,
+      },
+      {
+        name: "give no advice to list_alerts at limit 1 when the response is over the body limit",
+        tool: "list_alerts",
+        args: { limit: 1 },
+        error: tooLarge,
+        text: overLimitMessage,
+      },
+      {
+        name: "give no advice to search_mentions at limit 1 when the response is over the body limit",
+        tool: "search_mentions",
+        args: { alert_id: "2000001", limit: 1 },
+        error: tooLarge,
+        text: overLimitMessage,
+      },
+      {
+        name: "keep the message of another unreadable 2xx response of list_alerts",
+        tool: "list_alerts",
+        args: {},
+        error: new MentionApiError(notJson, { status: 200 }),
+        text: notJson,
+      },
+      {
+        name: "keep the message of another unreadable 2xx response of search_mentions",
+        tool: "search_mentions",
+        args: { alert_id: "2000001" },
+        error: new MentionApiError(notJson, { status: 200 }),
+        text: notJson,
+      },
+    ])("should $name", async ({ tool, args, error, text }) => {
+      mockApiClient.makeRequest.mockRejectedValue(error);
+
+      const result = await callTool(tool, args);
+
+      expect(result).toEqual(errorResult(text));
+    });
 
     const alert = { id: "2000001", name: "A", query: { type: "basic", included_keywords: ["A"] } };
     const statsArgs = { alerts: [alert.id], from: "2026-11-01", to: "2026-11-07", interval: "P1D" };
@@ -2913,6 +2980,40 @@ describe("MCP server", () => {
       expect(results.flatMap((result) => pageOf(result).mentions.map((m) => m.id))).toEqual(
         expected
       );
+    });
+
+    it.each([
+      {
+        name: "advise a later page of a published_at order to lower limit",
+        first: { limit: 2 },
+        limit: 50,
+        text: `${overLimitMessage}\nCall search_mentions again with a limit below 50: fewer mentions per page make a smaller response.`,
+      },
+      {
+        name: "advise a reach-order page with fewer earlier mentions than limit to lower limit",
+        first: { limit: 1, sort: "direct_reach" },
+        limit: 50,
+        text: `${overLimitMessage}\nCall search_mentions again with a limit below 50: fewer mentions per page make a smaller response.`,
+      },
+      {
+        name: "tell a reach-order page with at least limit earlier mentions to narrow the search",
+        first: { limit: 2, sort: "direct_reach" },
+        limit: 2,
+        text: `${overLimitMessage}\nThis page also fetches the mentions of the pages before it, at least as many as limit: start a new search, without next_page, narrowed with from and to.`,
+      },
+    ])("should $name when the response is over the body limit", async ({ first, limit, text }) => {
+      mockApiClient.makeRequest.mockImplementationOnce(async (endpoint) =>
+        fakeMentionsApi(fakeMentions(5))(endpoint)
+      );
+      const { next_page } = pageOf(
+        await callTool("search_mentions", { alert_id: "2000001", ...first })
+      );
+      expect(next_page).toBeDefined();
+      mockApiClient.makeRequest.mockRejectedValueOnce(tooLarge);
+
+      const result = await callTool("search_mentions", { alert_id: "2000001", limit, next_page });
+
+      expect(result).toEqual(errorResult(text));
     });
 
     it("should stop next_page at the first 1000 mentions in a reach order and say so", async () => {

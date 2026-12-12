@@ -7,6 +7,7 @@ import {
   MentionApiClient,
   MentionApiError,
   MentionApiNoResponseError,
+  MentionApiResponseTooLargeError,
   parseResponse,
 } from "../api-client.js";
 import type { Config } from "../config.js";
@@ -517,9 +518,12 @@ describe("MentionApiClient", () => {
       const message =
         "The Mention API returned an unexpected response: the body is over 16777216 bytes";
 
-      await expect(client.makeRequest("/test")).rejects.toThrow(
-        new MentionApiError(message, { status: 200 })
+      const request = client.makeRequest("/test");
+
+      await expect(request).rejects.toThrow(
+        new MentionApiResponseTooLargeError(message, { status: 200 })
       );
+      await expect(request).rejects.toBeInstanceOf(MentionApiResponseTooLargeError);
       expect(logError).toHaveBeenCalledExactlyOnceWith(
         message,
         undefined,

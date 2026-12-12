@@ -3,6 +3,7 @@ import {
   apiPath,
   type MentionApiClient,
   MentionApiError,
+  MentionApiResponseTooLargeError,
   parseResponse,
   safeParseAbortEarly,
   withFirstIssuePath,
@@ -93,7 +94,11 @@ function parseAlerts(items: unknown[]) {
 async function fetchAlerts(
   apiClient: MentionApiClient,
   endpoint: string,
-  { cursor, signal }: { cursor: string | undefined; signal: AbortSignal }
+  {
+    limit,
+    cursor,
+    signal,
+  }: { limit: number | undefined; cursor: string | undefined; signal: AbortSignal }
 ) {
   try {
     return await apiClient.makeRequest(endpoint, { signal });
@@ -101,6 +106,16 @@ async function fetchAlerts(
     if (cursor && error instanceof MentionApiError && error.status === 500) {
       throw new Error(
         `${error.message}\nThe cursor may be invalid or expired: call list_alerts without cursor to start again from the first page.`,
+        { cause: error }
+      );
+    }
+    if (error instanceof MentionApiResponseTooLargeError && (limit === undefined || limit > 1)) {
+      const limitAdvice = limit === undefined ? "a limit such as 10" : `a limit below ${limit}`;
+      const cursorAdvice = cursor
+        ? " and without cursor, which starts again from the first page"
+        : "";
+      throw new Error(
+        `${error.message}\nCall list_alerts again with ${limitAdvice}${cursorAdvice}: fewer alerts per page make a smaller response.`,
         { cause: error }
       );
     }
@@ -128,7 +143,7 @@ export function registerListAlertsTool(server: McpServer, apiClient: MentionApiC
       const endpoint = queryParams.size ? `${path}?${queryParams}` : path;
       const data = parseResponse(
         AlertsResponseSchema,
-        await fetchAlerts(apiClient, endpoint, { cursor, signal: ctx.mcpReq.signal }),
+        await fetchAlerts(apiClient, endpoint, { limit, cursor, signal: ctx.mcpReq.signal }),
         { what: "alert list", endpoint }
       );
 

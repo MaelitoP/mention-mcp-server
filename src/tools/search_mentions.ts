@@ -1,6 +1,11 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { apiPath, type MentionApiClient, parseResponse } from "../api-client.js";
+import {
+  apiPath,
+  type MentionApiClient,
+  MentionApiResponseTooLargeError,
+  parseResponse,
+} from "../api-client.js";
 import { logInfo } from "../logger.js";
 import {
   type MentionsResponse,
@@ -119,12 +124,32 @@ export function registerSearchMentionsTool(server: McpServer, apiClient: Mention
       query.set("limit", String(apiLimit));
       const path = apiPath`/accounts/${accountId}/alerts/${alert_id}/mentions`;
       const endpoint = `${path}?${query}`;
-      const data = parseResponse(
-        MentionsResponseSchema,
-        await apiClient.makeRequest(endpoint, { signal: ctx.mcpReq.signal }),
-        { what: "mention list", endpoint }
-      );
-      const mentions = data.mentions.slice(page.offset ?? 0);
+      const offset = page.offset ?? 0;
+      let response: unknown;
+      try {
+        response = await apiClient.makeRequest(endpoint, { signal: ctx.mcpReq.signal });
+      } catch (error) {
+        if (error instanceof MentionApiResponseTooLargeError) {
+          if (offset >= limit) {
+            throw new Error(
+              `${error.message}\nThis page also fetches the mentions of the pages before it, at least as many as limit: start a new search, without next_page, narrowed with from and to.`,
+              { cause: error }
+            );
+          }
+          if (limit > 1) {
+            throw new Error(
+              `${error.message}\nCall search_mentions again with a limit below ${limit}: fewer mentions per page make a smaller response.`,
+              { cause: error }
+            );
+          }
+        }
+        throw error;
+      }
+      const data = parseResponse(MentionsResponseSchema, response, {
+        what: "mention list",
+        endpoint,
+      });
+      const mentions = data.mentions.slice(offset);
 
       const notes: string[] = [];
       let nextPage: Page | undefined;
