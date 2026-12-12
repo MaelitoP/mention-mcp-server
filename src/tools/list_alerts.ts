@@ -10,13 +10,13 @@ import { logInfo, logWarn } from "../logger.js";
 import {
   AlertIdSchema,
   AlertsResponseSchema,
+  idForLog,
   ListAlertsArgsSchema,
   type ListedAlert,
   ListedAlertSchema,
 } from "../types.js";
 
 const MAX_QUERY_SUMMARY_LENGTH = 100;
-const MAX_LOGGED_ID_LENGTH = 100;
 
 function formatKeyword(keyword: string) {
   const collapsed = keyword.replace(/\s+/g, " ");
@@ -57,18 +57,6 @@ function compactAlert(alert: ListedAlert) {
   };
 }
 
-function idForLog(item: unknown) {
-  if (typeof item !== "object" || item === null || !("id" in item)) {
-    return undefined;
-  }
-  const { id } = item;
-  if (typeof id === "string") {
-    return JSON.stringify(Array.from(id).slice(0, MAX_LOGGED_ID_LENGTH).join(""));
-  }
-  // Only the type of an object or array: JSON.stringify can overflow the stack on a deeply nested one.
-  return typeof id === "object" && id !== null ? "object" : JSON.stringify(id);
-}
-
 function parseAlerts(items: unknown[]) {
   const alerts: ListedAlert[] = [];
   const leftOut: string[] = [];
@@ -83,9 +71,10 @@ function parseAlerts(items: unknown[]) {
       id === undefined
         ? `the alert at position ${index + 1} on this page of the Mention API response`
         : `alert ${id}`;
+    const rawId = typeof item === "object" && item !== null && "id" in item ? item.id : undefined;
     logWarn("Unexpected alert in a Mention API alert list", {
       alert: label,
-      id: idForLog(item),
+      id: idForLog(rawId),
       issues: result.error.issues,
     });
     leftOut.push(withFirstIssuePath(label, result.error));

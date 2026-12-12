@@ -430,6 +430,34 @@ describe("MCP server", () => {
         endpoint: statsEndpoint,
       },
       {
+        name: "an alert_id beyond Number.MAX_SAFE_INTEGER in an entry of get_alert_stats",
+        tool: "get_alert_stats",
+        args: { ...statsArgs, alerts: ["9007199254740992"] },
+        response: { stats: { "9007199254740992": { alert_id: 9007199254740992 } } },
+        error:
+          "The Mention API returned an unexpected stats response (stats.9007199254740992.alert_id)",
+        what: "stats response",
+        endpoint: statsEndpoint.replace(alert.id, "9007199254740992"),
+      },
+      {
+        name: "a null alert_id in an entry of get_alert_stats",
+        tool: "get_alert_stats",
+        args: statsArgs,
+        response: { stats: { [alert.id]: { alert_id: null } } },
+        error: `The Mention API returned an unexpected stats response (stats.${alert.id}.alert_id)`,
+        what: "stats response",
+        endpoint: statsEndpoint,
+      },
+      {
+        name: "an alert_id other than its key in an entry of get_alert_stats",
+        tool: "get_alert_stats",
+        args: statsArgs,
+        response: { stats: { [alert.id]: { alert_id: 2000002 } } },
+        error: `The Mention API returned an unexpected stats response (stats.${alert.id}.alert_id)`,
+        what: "stats response",
+        endpoint: statsEndpoint,
+      },
+      {
         name: "an empty body of get_alert_stats",
         tool: "get_alert_stats",
         args: statsArgs,
@@ -2400,11 +2428,12 @@ describe("MCP server", () => {
                 "2024-01-02": 300,
               },
             },
-            alert_id: "2000123",
+            alert_id: 2000123,
           },
         },
         from: "2024-01-01T00:00:00.0+00:00",
         to: "2024-01-31T23:59:59.0+00:00",
+        partial: true,
       };
       mockApiClient.makeRequest.mockResolvedValue(mockResponse);
 
@@ -2415,6 +2444,61 @@ describe("MCP server", () => {
         { signal: anySignal }
       );
       expect(result).toEqual(textResult(JSON.stringify(mockResponse)));
+      expect(logInfo).toHaveBeenCalledWith(
+        "Alert statistics fetched successfully",
+        expect.objectContaining({ partial: true })
+      );
+    });
+
+    it("should fail and log when the API returns the stats of an alert not in alerts", async () => {
+      mockApiClient.makeRequest.mockResolvedValue({
+        stats: { "2000123": { alert_id: 2000123 }, "2000456": { alert_id: 2000456 } },
+      });
+
+      const result = await callTool("get_alert_stats", { alerts: ["2000123"], ...range });
+
+      expect(result).toEqual(
+        errorResult("The Mention API returned statistics for alert 2000456, which is not in alerts")
+      );
+      expect(logError).toHaveBeenCalledExactlyOnceWith(
+        "Unexpected Mention API response",
+        undefined,
+        {
+          what: "stats response",
+          endpoint: `/accounts/test-account/stats?alerts%5B%5D=2000123&${rangeQuery}`,
+          returnedAlertId: "2000456",
+        }
+      );
+      expect(logInfo).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      {
+        rejected: "a key that is not an alert id, before an alert_id other than its key",
+        stats: { "2000123": { alert_id: 1 }, [`"${"x".repeat(150)}`]: {} },
+        issue: { path: ["stats"], params: { key: JSON.stringify(`"${"x".repeat(99)}`) } },
+      },
+      {
+        rejected: "an alert_id that is not an alert id",
+        stats: { "2000123": { alert_id: "y".repeat(150) } },
+        issue: {
+          path: ["stats", "2000123", "alert_id"],
+          params: { returnedAlertId: JSON.stringify("y".repeat(100)) },
+        },
+      },
+    ])("should log $rejected cut to 100 characters and JSON-encoded", async ({ stats, issue }) => {
+      mockApiClient.makeRequest.mockResolvedValue({ stats });
+
+      await callTool("get_alert_stats", { alerts: ["2000123"], ...range });
+
+      expect(logError).toHaveBeenCalledExactlyOnceWith(
+        "Unexpected Mention API response",
+        [expect.objectContaining(issue)],
+        {
+          what: "stats response",
+          endpoint: `/accounts/test-account/stats?alerts%5B%5D=2000123&${rangeQuery}`,
+        }
+      );
     });
 
     it("should fetch stats for multiple alerts with complex filters", async () => {
