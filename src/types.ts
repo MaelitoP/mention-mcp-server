@@ -613,6 +613,11 @@ function isTimeZone(value: string): boolean {
   }
 }
 
+function isOrderedScoreRange(value: string): boolean {
+  const [min, max] = value.split(":");
+  return min === "" || max === "" || BigInt(min) <= BigInt(max);
+}
+
 export const GetAlertStatsArgsSchema = z
   .object({
     alerts: z
@@ -697,10 +702,15 @@ export const GetAlertStatsArgsSchema = z
       ),
     "author_influence.score": z
       .string()
-      .regex(/^(\d+)?:(\d+)?$/)
+      .regex(/^(\d+:\d*|:\d+)$/, {
+        error:
+          "Expected min:max in whole numbers, with a minimum, a maximum or both, such as 50:100, 30: or :90",
+        abort: true,
+      })
+      .refine(isOrderedScoreRange, "Expected a minimum not above the maximum")
       .optional()
       .describe(
-        "Filter by author influence score range. Format: 'min:max' (e.g., '50:100', ':90', '30:')"
+        "Filter by author influence score range. Format: 'min:max' in whole numbers, with a minimum, a maximum or both, the minimum not above the maximum (e.g., '50:100', ':90', '30:')"
       ),
   })
   .superRefine(({ from, to }, ctx) => {
