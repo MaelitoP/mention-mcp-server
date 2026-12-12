@@ -123,6 +123,10 @@ describe("MentionAPIClient", () => {
       ],
     });
     const reason = "This token cannot access this alert";
+    const formErrorsAt32And33Levels = Array.from({ length: 32 }).reduce<object>(
+      (node) => ({ children: { c: node } }),
+      { errors: ["Read"], children: { c: { errors: ["Not read"] } } }
+    );
 
     it.each([
       {
@@ -245,6 +249,45 @@ describe("MentionAPIClient", () => {
         body: { foo: 1 },
         error: new MentionApiError('HTTP 500: Internal Server Error - {"foo":1}', { status: 500 }),
       },
+      {
+        label: "a 500 without a known reason whose body is above the cap",
+        status: 500,
+        body: { foo: "x".repeat(3000) },
+        error: new MentionApiError(
+          `HTTP 500: Internal Server Error - {"foo":"${"x".repeat(1992)}… [truncated]`,
+          { status: 500 }
+        ),
+      },
+      {
+        label: "a 400 whose message is above the cap, on several lines and cut within an emoji",
+        status: 400,
+        body: { message: `\n First line\r\n\tsecond line\n${"x".repeat(1976)}😀 end` },
+        error: new MentionApiError(
+          `Mention API Error (HTTP 400): First line second line ${"x".repeat(1976)}… [truncated]`,
+          { status: 400 }
+        ),
+      },
+      {
+        label: "a 400 with many errors under one long field name",
+        status: 400,
+        body: {
+          form: { children: { ["k".repeat(100_000)]: { errors: Array(6000).fill("Bad") } } },
+        },
+        error: new MentionApiError(
+          `Mention API Error (HTTP 400): ${"k".repeat(2000)}… [truncated]`,
+          {
+            status: 400,
+          }
+        ),
+      },
+      {
+        label: "a 400 with field errors 32 and 33 levels deep",
+        status: 400,
+        body: { form: formErrorsAt32And33Levels },
+        error: new MentionApiError(`Mention API Error (HTTP 400): ${"c.".repeat(31)}c: Read`, {
+          status: 400,
+        }),
+      },
     ])("should describe $label", async ({ status, body, error }) => {
       mockFetch.mockResolvedValue(
         Response.json(body, {
@@ -260,6 +303,32 @@ describe("MentionAPIClient", () => {
         expect.objectContaining({ endpoint: "/test", status })
       );
     });
+
+    const depth = 20_000;
+
+    it.each([
+      {
+        label: "form error",
+        json: `{"form":${'{"children":{"child":'.repeat(depth)}{"errors":["Too deep"]}${"}}".repeat(depth)}}`,
+        message: /^HTTP 400: Bad Request - (\(nested too deeply to show\)$|\{"form":)/,
+      },
+      {
+        label: "form error message",
+        json: `{"form":{"errors":[${"[".repeat(depth)}${"]".repeat(depth)}]}}`,
+        message: /^Mention API Error \(HTTP 400\): (\(nested too deeply to show\)$|\[\[)/,
+      },
+    ])(
+      "should keep the HTTP status when a $label is nested too deeply to read",
+      async ({ json, message }) => {
+        mockFetch.mockResolvedValue(new Response(json, { status: 400, statusText: "Bad Request" }));
+
+        await expect(client.makeRequest("/test")).rejects.toMatchObject({
+          name: "MentionApiError",
+          status: 400,
+          message: expect.stringMatching(message),
+        });
+      }
+    );
 
     it("should handle 429 rate limit error properly", async () => {
       mockFetch.mockResolvedValue(
