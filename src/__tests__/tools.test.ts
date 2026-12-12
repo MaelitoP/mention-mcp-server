@@ -2718,6 +2718,10 @@ describe("MCP server", () => {
       [{ from: "2026-11-02", to: "2026-11-01" }, "from must be before to"],
       [{ from: "2026-11-01T07:30:00Z", to: "2026-11-01T08:00:00+01:00" }, "from must be before to"],
       [
+        { from: "2026-11-01T00:00:00.100Z", to: "2026-11-01T00:00:00.1Z" },
+        "from must be before to",
+      ],
+      [
         { from: "2026-11-31", to: "2026-11-15" },
         "from: Expected a date that exists in the calendar, with a month from 01 to 12 and a day within that month",
       ],
