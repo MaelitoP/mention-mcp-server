@@ -188,7 +188,7 @@ function* reasonLines(body: unknown): Generator<string> {
 }
 
 function singleSpaced(text: string): string {
-  return text.replace(/[\s\u0085]+/g, " ");
+  return text.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ");
 }
 
 export function errorReason(body: unknown): string | undefined {
@@ -315,8 +315,11 @@ export class MentionAPIClient {
             cause: readFailure,
           });
         }
+        const statusLine = statusText
+          ? `HTTP ${response.status}: ${statusText}`
+          : `HTTP ${response.status}`;
         if (!isJson) {
-          throw new MentionApiError(`HTTP ${response.status}: ${statusText}${timeoutNote}`, {
+          throw new MentionApiError(`${statusLine}${timeoutNote}`, {
             status: response.status,
             cause: readFailure,
           });
@@ -325,7 +328,7 @@ export class MentionAPIClient {
         throw new MentionApiError(
           reason
             ? `Mention API Error (HTTP ${response.status}): ${reason}`
-            : `HTTP ${response.status}: ${statusText} - ${singleSpaced(capped(jsonText(rawErrorData)))}`,
+            : `${statusLine} - ${singleSpaced(capped(jsonText(rawErrorData)))}`,
           { status: response.status }
         );
       }

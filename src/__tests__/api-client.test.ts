@@ -280,18 +280,28 @@ describe("MentionAPIClient", () => {
         ),
       },
       {
-        label: "a 500 without a known reason whose body has U+2028, U+2029 and U+0085",
+        label:
+          "a 500 without a known reason whose body has line breaks, control and format characters",
         status: 500,
-        body: { foo: "a\u2028b\u2029\u0085 c" },
-        error: new MentionApiError('HTTP 500: Internal Server Error - {"foo":"a b c"}', {
+        body: { foo: "a\u2028b\u2029\u0085 c\u007f\u009b\u200bd\u202e\u2066e" },
+        error: new MentionApiError('HTTP 500: Internal Server Error - {"foo":"a b c d e"}', {
           status: 500,
         }),
       },
       {
-        label: "a 400 whose message has U+2028, U+2029 and U+0085",
+        label: "a 502 without a known reason or status text",
+        status: 502,
+        body: { foo: 1 },
+        error: new MentionApiError('HTTP 502 - {"foo":1}', { status: 502 }),
+      },
+      {
+        label: "a 400 whose message has line breaks, control and format characters",
         status: 400,
-        body: { message: "First\u2028\u0085second\u2029third\u0085" },
-        error: new MentionApiError("Mention API Error (HTTP 400): First second third", {
+        body: {
+          message:
+            "\u202eFirst\u2028\u0085second\u2029\u001b[31mthird\u0000\u001f\u007f\u009b\u200b\u2066end\u{e0041}",
+        },
+        error: new MentionApiError("Mention API Error (HTTP 400): First second [31mthird end", {
           status: 400,
         }),
       },
@@ -526,6 +536,11 @@ describe("MentionAPIClient", () => {
           cause: expect.any(SyntaxError),
         }),
       },
+      {
+        status: 503,
+        statusText: "",
+        error: new MentionApiError("HTTP 503", { status: 503, cause: expect.any(SyntaxError) }),
+      },
     ])(
       "should describe a $status whose body is not JSON",
       async ({ status, statusText, error }) => {
@@ -578,6 +593,14 @@ describe("MentionAPIClient", () => {
           { status: 500, cause: timeout }
         ),
       },
+      {
+        status: 504,
+        statusText: " \u009b",
+        error: new MentionApiError("HTTP 504 (timed out reading the error details)", {
+          status: 504,
+          cause: timeout,
+        }),
+      },
     ])(
       "should describe a $status whose error body timed out",
       async ({ status, statusText, error }) => {
@@ -605,6 +628,7 @@ describe("MentionAPIClient", () => {
         body: () => '{"foo":1}',
         error: new MentionApiError(`HTTP 502: ${shownStatusText} - {"foo":1}`, { status: 502 }),
         log: "API response error",
+        logged: { foo: 1 },
       },
       {
         label: "a body that is not JSON",
@@ -614,6 +638,7 @@ describe("MentionAPIClient", () => {
           cause: expect.any(SyntaxError),
         }),
         log: "Mention API request failed - could not parse error response",
+        logged: expect.any(SyntaxError),
       },
       {
         label: "a body whose read times out",
@@ -623,22 +648,23 @@ describe("MentionAPIClient", () => {
           { status: 502, cause: timeout }
         ),
         log: "Mention API request timed out while reading the error response",
+        logged: timeout,
       },
     ])(
-      "should single-space and cap the status text of a 502 with $label in the error and the log",
-      async ({ body, error, log }) => {
+      "should single-space, trim and cap the status text of a 502 with $label in the error and the log",
+      async ({ body, error, log, logged }) => {
         const response = new Response(body(), { status: 502 });
         // new Response rejects a status text with U+2028.
         Object.defineProperty(response, "statusText", {
-          value: ` Bad\u2028Gateway\u0085${"x".repeat(2000)}`,
+          value: ` Bad\u2028\u202eGateway\u0085\u0000\u009b\u200b${"x".repeat(2000)}`,
         });
         mockFetch.mockResolvedValue(response);
 
         await expect(client.makeRequest("/test")).rejects.toThrow(error);
         expect(logError).toHaveBeenCalledExactlyOnceWith(
           log,
-          expect.anything(),
-          expect.objectContaining({ statusText: shownStatusText })
+          logged,
+          expect.objectContaining({ endpoint: "/test", status: 502, statusText: shownStatusText })
         );
       }
     );
