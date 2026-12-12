@@ -51,22 +51,39 @@ export function withFirstIssuePath(text: string, error: ZodError): string {
   return path ? `${text} (${path})` : text;
 }
 
-function asText(value: unknown): string {
-  return typeof value === "string" ? value : JSON.stringify(value);
+const MAX_ERROR_TEXT_LENGTH = 2000;
+const MAX_FORM_DEPTH = 32;
+
+function capped(text: string): string {
+  if (text.length <= MAX_ERROR_TEXT_LENGTH) {
+    return text;
+  }
+  return `${text.slice(0, MAX_ERROR_TEXT_LENGTH).replace(/\p{Cs}$/u, "")}… [truncated]`;
 }
 
-function formErrors(node: unknown, path = ""): string[] {
-  if (!isRecord(node)) {
+function jsonText(value: unknown): string {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    // Node 22 and 24 overflow the stack on JSON nested a few thousand levels deep, which JSON.parse accepts.
+    return "(nested too deeply to show)";
+  }
+}
+
+function asText(value: unknown): string {
+  return typeof value === "string" ? value : jsonText(value);
+}
+
+function formErrors(node: unknown, path = "", depth = 0): { path: string; message: string }[] {
+  if (!isRecord(node) || depth > MAX_FORM_DEPTH) {
     return [];
   }
   const own = Array.isArray(node.errors)
-    ? node.errors.map((message: unknown) =>
-        path ? `${path}: ${asText(message)}` : asText(message)
-      )
+    ? node.errors.map((message: unknown) => ({ path, message: asText(message) }))
     : [];
   const children = isRecord(node.children)
     ? Object.entries(node.children).flatMap(([name, child]) =>
-        formErrors(child, path ? `${path}.${name}` : name)
+        formErrors(child, path ? `${path}.${name}` : name, depth + 1)
       )
     : [];
   return [...own, ...children];
@@ -88,35 +105,52 @@ function formatBooleanError(error: unknown): string {
   return positions.length > 0 ? `${error.message} (at ${positions.join("; ")})` : error.message;
 }
 
-export function errorReason(body: unknown): string | undefined {
+function reasonLines(body: unknown): string[] {
   if (typeof body === "string") {
-    return body;
+    return [body];
   }
   if (!isRecord(body)) {
-    return undefined;
+    return [];
   }
   const booleanErrors = Array.isArray(body.boolean_errors)
     ? body.boolean_errors.map(formatBooleanError)
     : [];
-  const formLines = formErrors(body.form).filter(
-    (line) => booleanErrors.length === 0 || !line.startsWith("query.query_string: ")
-  );
+  const formLines = formErrors(body.form)
+    .filter(({ path }) => booleanErrors.length === 0 || path !== "query.query_string")
+    .map(({ path, message }) => (path ? `${path}: ${message}` : message));
   const lines = [...booleanErrors, ...formLines];
   if (lines.length > 0) {
-    return lines.join("\n");
+    return lines;
   }
   if (typeof body.message === "string") {
-    return body.message;
+    return [body.message];
   }
   if (typeof body.error === "string") {
-    return body.error;
+    return [body.error];
   }
   if (isRecord(body.error) && typeof body.error.message === "string") {
-    return typeof body.error.details === "string"
-      ? `${body.error.message} - ${body.error.details}`
-      : body.error.message;
+    return [
+      typeof body.error.details === "string"
+        ? `${body.error.message} - ${body.error.details}`
+        : body.error.message,
+    ];
   }
-  return undefined;
+  return [];
+}
+
+export function errorReason(body: unknown): string | undefined {
+  let reason = "";
+  for (const line of reasonLines(body)) {
+    // Lines share their form path: cleaning them all can take far more memory than the body itself.
+    if (reason.length > MAX_ERROR_TEXT_LENGTH) {
+      break;
+    }
+    const oneLine = line.replace(/\s+/g, " ").trim();
+    if (oneLine !== "") {
+      reason = reason ? `${reason}\n${oneLine}` : oneLine;
+    }
+  }
+  return reason ? capped(reason) : undefined;
 }
 
 export class MentionAPIClient {
@@ -227,7 +261,7 @@ export class MentionAPIClient {
         throw new MentionApiError(
           reason
             ? `Mention API Error (HTTP ${response.status}): ${reason}`
-            : `HTTP ${response.status}: ${response.statusText} - ${JSON.stringify(rawErrorData)}`,
+            : `HTTP ${response.status}: ${response.statusText} - ${capped(jsonText(rawErrorData))}`,
           { status: response.status }
         );
       }

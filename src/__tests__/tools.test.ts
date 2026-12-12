@@ -1704,6 +1704,11 @@ describe("MCP server", () => {
         text: `The Mention API returned a message instead of the alert: Alert is locked\n${updatedButUnreadableNote}`,
       },
       {
+        name: "a long message on several lines",
+        body: JSON.stringify({ message: `Alert is locked\n${"x".repeat(2000)}` }),
+        text: `The Mention API returned a message instead of the alert: Alert is locked ${"x".repeat(1984)}… [truncated]\n${updatedButUnreadableNote}`,
+      },
+      {
         name: "an alert of unexpected shape with a message",
         body: JSON.stringify({ alert: { ...basicAlert, description: 1 }, message: "Updated" }),
         text: `The Mention API returned an unexpected alert (alert.description)\n${updatedButUnreadableNote}`,
