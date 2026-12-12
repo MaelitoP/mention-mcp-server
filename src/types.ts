@@ -106,7 +106,11 @@ const MAX_LOGGED_ID_LENGTH = 100;
 
 export function idForLog(id: unknown): string | undefined {
   if (typeof id === "string") {
-    return JSON.stringify(Array.from(id).slice(0, MAX_LOGGED_ID_LENGTH).join(""));
+    return JSON.stringify(
+      Array.from(id.slice(0, 2 * MAX_LOGGED_ID_LENGTH))
+        .slice(0, MAX_LOGGED_ID_LENGTH)
+        .join("")
+    );
   }
   // Only the type of an object or array: JSON.stringify can overflow the stack on a deeply nested one.
   return typeof id === "object" && id !== null ? "object" : JSON.stringify(id);

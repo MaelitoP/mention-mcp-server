@@ -1352,6 +1352,50 @@ describe("MCP server", () => {
       });
     });
 
+    it.each([
+      { leftOut: 11, others: 1 },
+      { leftOut: 12, others: 2 },
+    ])(
+      "should name the first 10 of $leftOut alerts it leaves out and give the number of the others",
+      async ({ leftOut, others }) => {
+        const ids = Array.from({ length: leftOut }, (_, i) => String(2000001 + i));
+        mockApiClient.makeRequest.mockResolvedValue({
+          alerts: [
+            ...ids.map((id) => ({ id, name: null, query: {} })),
+            { id: "1", name: "A", query: {} },
+          ],
+        });
+
+        const result = await callTool("list_alerts", {});
+
+        const named = ids.slice(0, 10);
+        expect(result).toEqual({
+          content: [
+            {
+              type: "text",
+              text: `Left out of alerts because of an unexpected shape in the Mention API response: ${named.map((id) => `alert ${id} (name)`).join(", ")}, and ${others} more.`,
+            },
+            { type: "text", text: JSON.stringify({ alerts: [{ id: "1", name: "A" }] }) },
+          ],
+        });
+        expect(vi.mocked(logWarn).mock.calls).toEqual([
+          ...named.map((id) => [
+            "Unexpected alert in a Mention API alert list",
+            [expect.objectContaining({ path: ["name"] })],
+            { alert: `alert ${id}`, id: `"${id}"` },
+          ]),
+          ["More unexpected alerts in a Mention API alert list", undefined, { count: others }],
+        ]);
+        expect(logInfo).toHaveBeenCalledExactlyOnceWith("Alerts listed", {
+          accountId: "test-account",
+          limit: undefined,
+          cursor: undefined,
+          count: 1,
+          leftOut,
+        });
+      }
+    );
+
     const firstOnPage = "the alert at position 1 on this page of the Mention API response";
 
     it.each([

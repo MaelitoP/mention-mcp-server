@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { z } from "zod";
 import * as types from "../types.js";
 import {
   AppDataResponseSchema,
   CreateAlertArgsSchema,
+  idForLog,
   ListAlertsArgsSchema,
   UpdateAlertArgsSchema,
 } from "../types.js";
@@ -152,5 +153,17 @@ describe("Schema Validation", () => {
       const valid = {};
       expect(() => AppDataResponseSchema.parse(valid)).not.toThrow();
     });
+  });
+});
+
+describe("idForLog", () => {
+  it("should read only the first 200 UTF-16 code units of a long id", () => {
+    const iterate = vi.spyOn(String.prototype, Symbol.iterator);
+    onTestFinished(() => iterate.mockRestore());
+    const logged = idForLog(`a${"😀".repeat(1000)}`);
+    const iteratedLengths = iterate.mock.contexts.map((text) => String(text).length);
+
+    expect(logged).toBe(JSON.stringify(`a${"😀".repeat(99)}`));
+    expect(Math.max(...iteratedLengths)).toBeLessThanOrEqual(200);
   });
 });
