@@ -170,7 +170,7 @@ export class MentionAPIClient {
 
   async makeRequest(
     endpoint: string,
-    options: Omit<RequestInit, "redirect"> = {}
+    options: { method?: "GET" | "POST" | "PUT"; body?: string; signal?: AbortSignal } = {}
   ): Promise<unknown> {
     const url = `${this.config.apiBaseUrl}${endpoint}`;
     const requestOrigin = URL.canParse(url) ? new URL(url).origin : null;
@@ -188,7 +188,8 @@ export class MentionAPIClient {
     let status: number | undefined;
     try {
       const response = await fetch(url, {
-        ...options,
+        method,
+        body: options.body,
         // Node returns a 3xx as is: following it would re-send a write, or turn it into a GET.
         redirect: method === "GET" ? "follow" : "manual",
         signal: options.signal ? AbortSignal.any([timeoutSignal, options.signal]) : timeoutSignal,
@@ -197,7 +198,6 @@ export class MentionAPIClient {
           "Content-Type": "application/json",
           "User-Agent": this.userAgent,
           "Accept-Version": "1.21",
-          ...options.headers,
         },
       });
       status = response.status;

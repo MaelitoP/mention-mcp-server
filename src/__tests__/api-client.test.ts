@@ -95,7 +95,7 @@ describe("MentionAPIClient", () => {
 
     it.each([
       { method: undefined, redirect: "follow" },
-      { method: "POST", redirect: "manual" },
+      { method: "POST" as const, redirect: "manual" },
     ])("should send redirect $redirect for method $method", async ({ method, redirect }) => {
       mockFetch.mockResolvedValue(Response.json({}));
 
@@ -513,16 +513,16 @@ describe("MentionAPIClient", () => {
     }
 
     it.each([
-      { label: "without a caller signal", requestInit: {} },
-      { label: "with a caller signal", requestInit: { signal: new AbortController().signal } },
+      { label: "without a caller signal", options: {} },
+      { label: "with a caller signal", options: { signal: new AbortController().signal } },
     ])(
       "should time out when the response body stalls, $label",
       { timeout: 1000 },
-      async ({ requestInit }) => {
+      async ({ options }) => {
         const slowClient = new MentionAPIClient({ ...config, requestTimeout: 10 }, "1.2.3");
         mockFetch.mockImplementation(async (_url, init) => new Response(stalledBody(init?.signal)));
 
-        await expect(slowClient.makeRequest("/test", requestInit)).rejects.toThrow(
+        await expect(slowClient.makeRequest("/test", options)).rejects.toThrow(
           new MentionApiError("Request timeout", {
             status: 200,
             cause: expect.objectContaining({ name: "TimeoutError" }),
