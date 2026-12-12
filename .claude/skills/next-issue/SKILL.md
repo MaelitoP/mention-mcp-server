@@ -58,7 +58,7 @@ House rules:
 ## 4. Verify
 
 ```bash
-npm run check && npm run build && npx vitest run
+npm run check && npm run build && npm run test:run
 ```
 
 All three must pass. Then go through the acceptance list and confirm each item by running or reading the result, not by assumption.
