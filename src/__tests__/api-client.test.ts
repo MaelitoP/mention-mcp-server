@@ -88,15 +88,16 @@ describe("MentionApiClient", () => {
       { apiBaseUrl: "http://localhost:80", endpoint: "80/x" },
       { apiBaseUrl: "https://api.test.com", endpoint: "@evil.com/accounts/me" },
       { apiBaseUrl: "http://localhost", endpoint: ":abc" },
+      { apiBaseUrl: "https://web.mention.com/api", endpoint: "/../x" },
+      { apiBaseUrl: "https://web.mention.com/api", endpoint: "/%2e%2e/x" },
+      { apiBaseUrl: "https://web.mention.com/api", endpoint: "x" },
     ])(
-      "should send nothing when $apiBaseUrl followed by $endpoint is not a URL on the base URL's origin",
+      "should send nothing when $apiBaseUrl followed by $endpoint is not a URL under the base URL",
       async ({ apiBaseUrl, endpoint }) => {
         const otherClient = new MentionApiClient({ ...config, apiBaseUrl }, "1.2.3");
 
         await expect(otherClient.makeRequest(endpoint)).rejects.toThrow(
-          new Error(
-            `Endpoint ${JSON.stringify(endpoint)} does not stay on the API base URL's origin`
-          )
+          new Error(`Endpoint ${JSON.stringify(endpoint)} does not stay under the API base URL`)
         );
         expect(mockFetch).not.toHaveBeenCalled();
       }
