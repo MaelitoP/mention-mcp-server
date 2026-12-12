@@ -265,7 +265,9 @@ export class MentionApiClient {
 
   async makeRequest(
     endpoint: string,
-    options: { method?: "GET" | "POST" | "PUT"; body?: string; signal?: AbortSignal } = {}
+    options:
+      | { method?: "GET"; body?: never; signal?: AbortSignal }
+      | { method: "POST" | "PUT"; body?: string; signal?: AbortSignal } = {}
   ): Promise<unknown> {
     const url = `${this.config.apiBaseUrl}${endpoint}`;
     const parsedUrl = URL.canParse(url) ? new URL(url) : null;
