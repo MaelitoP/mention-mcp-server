@@ -709,11 +709,13 @@ export const GetAlertStatsArgsSchema = z.object({
 });
 
 export const StatsAlertIdsResponseSchema = z.looseObject({
-  // Not a record key schema: parseResponse prints the issue path, which would then hold the failing key.
+  // Not z.record: parseResponse prints the issue path, which a key schema would fill with the failing key, and z.record drops a "__proto__" key before the key check can reject it.
   stats: z
-    .unknown()
+    .custom<Record<string, unknown>>(
+      (stats) => typeof stats === "object" && stats !== null && !Array.isArray(stats),
+      "Expected an object keyed by alert id"
+    )
     .superRefine((stats, ctx) => {
-      if (typeof stats !== "object" || stats === null) return;
       const badKey = Object.keys(stats).find((key) => !ALERT_ID.test(key));
       if (badKey !== undefined) {
         ctx.addIssue({
@@ -739,8 +741,7 @@ export const StatsAlertIdsResponseSchema = z.looseObject({
           return;
         }
       }
-    })
-    .optional(),
+    }),
 });
 
 export const StatsResponseSchema = z.looseObject({
