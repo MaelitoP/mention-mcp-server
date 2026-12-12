@@ -44,6 +44,12 @@ async function connectWithFetch(fetchImpl: typeof fetch) {
 
 const anySignal = expect.any(AbortSignal);
 
+const timeout = new DOMException("The operation was aborted due to timeout", "TimeoutError");
+
+function failingBody(error: unknown) {
+  return new ReadableStream({ start: (controller) => controller.error(error) });
+}
+
 function textResult(text: string) {
   return { content: [{ type: "text", text }] };
 }
@@ -369,6 +375,59 @@ describe("MCP server", () => {
         );
       }
     );
+
+    const noResponseNote =
+      "The alert may have been created. Call list_alerts to check before calling create_alert again.";
+    const createArgs = { group_id: "group-1", name: "Example Corp", included_keywords: ["A"] };
+    const updateArgs = { alert_id: "2000001", name: "B" };
+
+    it.each([
+      {
+        tool: "create_alert",
+        args: createArgs,
+        failure: "times out before a response",
+        respond: () => Promise.reject(timeout),
+        text: `Request timeout\n${noResponseNote}`,
+      },
+      {
+        tool: "create_alert",
+        args: createArgs,
+        failure: "fails on the network before a response",
+        respond: () => Promise.reject(new TypeError("fetch failed")),
+        text: `Network request failed: fetch failed\n${noResponseNote}`,
+      },
+      {
+        tool: "create_alert",
+        args: createArgs,
+        failure: "is rejected by the API",
+        respond: async () => Response.json({ message: "Internal error" }, { status: 500 }),
+        text: "Mention API Error (HTTP 500): Internal error",
+      },
+      {
+        tool: "update_alert",
+        args: updateArgs,
+        failure: "times out before a response",
+        respond: () => Promise.reject(timeout),
+        text: "Request timeout",
+      },
+      {
+        tool: "update_alert",
+        args: updateArgs,
+        failure: "fails on the network before a response",
+        respond: () => Promise.reject(new TypeError("fetch failed")),
+        text: "Network request failed: fetch failed",
+      },
+    ])("should fail $tool when its request $failure", async ({ tool, args, respond, text }) => {
+      const realClient = await connectWithFetch(async (url) =>
+        String(url).endsWith("/accounts/me")
+          ? Response.json({ account: { id: "test-account" } })
+          : respond()
+      );
+
+      const result = await realClient.callTool({ name: tool, arguments: args });
+
+      expect(result).toEqual(errorResult(text));
+    });
 
     const alert = { id: "2000001", name: "A", query: { type: "basic", included_keywords: ["A"] } };
     const statsArgs = { alerts: [alert.id], from: "2026-11-01", to: "2026-11-07", interval: "P1D" };
@@ -1689,13 +1748,23 @@ describe("MCP server", () => {
         body: "<html>Created</html>",
         text: `The Mention API returned an unexpected response: the body is not JSON\nThe alert was probably created anyway. ${retryWarning}`,
       },
+      {
+        name: "a body that times out",
+        body: () => failingBody(timeout),
+        text: `Request timeout\nThe alert was probably created anyway. ${retryWarning}`,
+      },
+      {
+        name: "a body cut by a connection reset",
+        body: () => failingBody(new TypeError("terminated")),
+        text: `Network request failed: terminated\nThe alert was probably created anyway. ${retryWarning}`,
+      },
     ])(
       "should warn against creating the alert again when the API accepts it and returns $name",
       async ({ body, text }) => {
         const realClient = await connectWithFetch(async (url) =>
           String(url).endsWith("/accounts/me")
             ? Response.json({ account: { id: "test-account" } })
-            : new Response(body)
+            : new Response(typeof body === "function" ? body() : body)
         );
 
         const result = await realClient.callTool({
@@ -1786,13 +1855,23 @@ describe("MCP server", () => {
         body: "<html>OK</html>",
         text: `The Mention API returned an unexpected response: the body is not JSON\n${updatedButUnreadableNote}`,
       },
+      {
+        name: "a body that times out",
+        body: () => failingBody(timeout),
+        text: `Request timeout\n${updatedButUnreadableNote}`,
+      },
+      {
+        name: "a body cut by a connection reset",
+        body: () => failingBody(new TypeError("terminated")),
+        text: `Network request failed: terminated\n${updatedButUnreadableNote}`,
+      },
     ])(
       "should say the update was probably saved when the API accepts it and returns $name",
       async ({ body, text }) => {
         const realClient = await connectWithFetch(async (url) =>
           String(url).endsWith("/accounts/me")
             ? Response.json({ account: { id: "test-account" } })
-            : new Response(body)
+            : new Response(typeof body === "function" ? body() : body)
         );
 
         const result = await realClient.callTool({

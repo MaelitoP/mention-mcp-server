@@ -185,6 +185,7 @@ export class MentionAPIClient {
     logDebug("Making API request", { requestId, endpoint, method });
 
     const timeoutSignal = AbortSignal.timeout(this.config.requestTimeout);
+    let status: number | undefined;
     try {
       const response = await fetch(url, {
         ...options,
@@ -199,6 +200,7 @@ export class MentionAPIClient {
           ...options.headers,
         },
       });
+      status = response.status;
 
       if (!response.ok) {
         let rawErrorData: unknown;
@@ -290,18 +292,23 @@ export class MentionAPIClient {
 
       if (isTimeout(error)) {
         const errorMsg = "Request timeout";
-        logError(errorMsg, error, { requestId, endpoint, timeout: this.config.requestTimeout });
-        throw new MentionApiError(errorMsg, { cause: error });
+        logError(errorMsg, error, {
+          requestId,
+          endpoint,
+          status,
+          timeout: this.config.requestTimeout,
+        });
+        throw new MentionApiError(errorMsg, { status, cause: error });
       }
 
       if (options.signal?.aborted) {
-        logDebug("Mention API request cancelled", { requestId, endpoint });
-        throw new MentionApiError("Request cancelled", { cause: error });
+        logDebug("Mention API request cancelled", { requestId, endpoint, status });
+        throw new MentionApiError("Request cancelled", { status, cause: error });
       }
 
       const errorMsg = `Network request failed: ${error instanceof Error ? error.message : String(error)}`;
-      logError(errorMsg, error, { requestId, endpoint });
-      throw new MentionApiError(errorMsg, { cause: error });
+      logError(errorMsg, error, { requestId, endpoint, status });
+      throw new MentionApiError(errorMsg, { status, cause: error });
     }
   }
 

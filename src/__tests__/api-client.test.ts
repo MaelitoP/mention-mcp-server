@@ -478,12 +478,29 @@ describe("MentionAPIClient", () => {
       );
     });
 
-    it("should handle network errors", async () => {
-      const networkError = new Error("Network error");
-      mockFetch.mockRejectedValue(networkError);
+    it.each([
+      {
+        phase: "before a response",
+        status: undefined,
+        respond: (error: Error) => Promise.reject(error),
+      },
+      {
+        phase: "while reading a 200 body",
+        status: 200,
+        respond: async (error: Error) =>
+          new Response(new ReadableStream({ start: (controller) => controller.error(error) })),
+      },
+    ])("should report a network error $phase with its status", async ({ status, respond }) => {
+      const networkError = new TypeError("terminated");
+      mockFetch.mockImplementation(() => respond(networkError));
 
       await expect(client.makeRequest("/test")).rejects.toThrow(
-        new MentionApiError("Network request failed: Network error", { cause: networkError })
+        new MentionApiError("Network request failed: terminated", { status, cause: networkError })
+      );
+      expect(logError).toHaveBeenCalledExactlyOnceWith(
+        "Network request failed: terminated",
+        networkError,
+        expect.objectContaining({ endpoint: "/test", status })
       );
     });
 
@@ -507,8 +524,14 @@ describe("MentionAPIClient", () => {
 
         await expect(slowClient.makeRequest("/test", requestInit)).rejects.toThrow(
           new MentionApiError("Request timeout", {
+            status: 200,
             cause: expect.objectContaining({ name: "TimeoutError" }),
           })
+        );
+        expect(logError).toHaveBeenCalledExactlyOnceWith(
+          "Request timeout",
+          expect.objectContaining({ name: "TimeoutError" }),
+          expect.objectContaining({ endpoint: "/test", status: 200, timeout: 10 })
         );
       }
     );
@@ -516,6 +539,7 @@ describe("MentionAPIClient", () => {
     it.each([
       {
         phase: "waiting for the response",
+        status: undefined,
         respond: (signal: AbortSignal | null | undefined, cancel: () => void) =>
           new Promise<Response>((_resolve, reject) => {
             signal?.addEventListener("abort", () => reject(signal.reason));
@@ -524,6 +548,7 @@ describe("MentionAPIClient", () => {
       },
       {
         phase: "reading an error body",
+        status: 500,
         respond: async (signal: AbortSignal | null | undefined, cancel: () => void) => {
           const response = new Response(stalledBody(signal), {
             status: 500,
@@ -535,14 +560,14 @@ describe("MentionAPIClient", () => {
       },
     ])(
       "should abort the request and say it was cancelled when the caller cancels while $phase",
-      async ({ respond }) => {
+      async ({ status, respond }) => {
         const caller = new AbortController();
         mockFetch.mockImplementation((_url, init) =>
           respond(init?.signal, () => caller.abort("client cancelled"))
         );
 
         await expect(client.makeRequest("/test", { signal: caller.signal })).rejects.toThrow(
-          new MentionApiError("Request cancelled", { cause: "client cancelled" })
+          new MentionApiError("Request cancelled", { status, cause: "client cancelled" })
         );
         expect(logError).not.toHaveBeenCalled();
       }
