@@ -2053,6 +2053,26 @@ describe("MCP server", () => {
       );
     });
 
+    const malformedQNote =
+      "No mention matched. The Mention API also answers a malformed q with no mentions instead of an error, for example empty parentheses, an AND or OR at either end, an unknown field, or AND and OR in one clause without parentheses; see the q description.";
+
+    it.each([
+      { args: { q: "tone:neutral OR ()", tag: "launch" }, mentions: [], note: [malformedQNote] },
+      { args: { tag: "launch" }, mentions: [], note: [] },
+      { args: { q: "language:fr" }, mentions: [forumMention], note: [] },
+    ])(
+      "should add the malformed-q note only when a search with q finds no mention: $args",
+      async ({ args, mentions, note }) => {
+        mockApiClient.makeRequest.mockResolvedValue({ mentions });
+
+        const result = await callTool("search_mentions", { alert_id: "2000001", ...args });
+
+        expect((result.content as { text: string }[]).slice(0, -1).map((c) => c.text)).toEqual(
+          note
+        );
+      }
+    );
+
     it("should end the range at the current time when only from is given", async () => {
       vi.useFakeTimers({ toFake: ["Date"] });
       onTestFinished(() => {
@@ -2104,6 +2124,8 @@ describe("MCP server", () => {
       [{ q: "(launch", tag: "launch" }, unbalancedQError],
       [{ q: '"launch', tag: "launch" }, unbalancedQError],
       [{ q: "launch\\", tag: "launch" }, unbalancedQError],
+      [{ q: "" }, "q: Expected a query with a character other than whitespace"],
+      [{ q: " \t\n\u3000" }, "q: Expected a query with a character other than whitespace"],
       [
         { tag: "launch\tday" },
         "tag: Expected a tag without control characters (such as a tab or line break)",

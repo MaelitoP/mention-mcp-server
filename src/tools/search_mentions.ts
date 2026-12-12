@@ -143,6 +143,12 @@ export function registerSearchMentionsTool(server: McpServer, apiClient: Mention
         }
       }
 
+      if (filters.q !== undefined && mentions.length === 0) {
+        notes.push(
+          "No mention matched. The Mention API also answers a malformed q with no mentions instead of an error, for example empty parentheses, an AND or OR at either end, an unknown field, or AND and OR in one clause without parentheses; see the q description."
+        );
+      }
+
       const withoutText = mentions.filter((mention) => !mention.title && !mention.description);
       if (withoutText.length > 0) {
         const sources = new Set(withoutText.flatMap((mention) => mention.source_type || []));
