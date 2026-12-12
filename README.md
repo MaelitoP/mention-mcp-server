@@ -122,7 +122,7 @@ The server also has one prompt, `weekly-brand-report`. It takes `alerts`, the na
 
 ## Plan limits
 
-`get_account` returns the limits of the account's Mention plan when the Mention API gives them: `max_alerts`, how many alerts the account can have, and `max_languages_per_alert`, how many languages an alert can have. A limit it leaves out is unknown, not unlimited. When the Mention API refuses a request with HTTP 403, for a plan limit or another reason, the tool returns `Access denied`, followed by the reason the API gives when there is one.
+`get_account` returns the limits of the account's Mention plan when the Mention API gives them: `max_alerts`, how many alerts the account can have, and `max_languages_per_alert`, how many languages an alert can have. A limit it leaves out is unknown, not unlimited. When the Mention API refuses a request with HTTP 403, for a plan limit or another reason, the tool returns `Access denied`, followed by the reason the API gives when there is one, or by ` (timed out reading the error details)` when reading that reason timed out; a retry can return it. When the API's error flags the alert limit as reached (`max_alerts_reached`) and gives no other reason, the tool error says `The account has reached its alert limit (get_account's max_alerts)`.
 
 ## Limitations
 
