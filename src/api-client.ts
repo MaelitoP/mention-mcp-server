@@ -245,6 +245,8 @@ function isUnderPathname(pathname: string, basePathname: string): boolean {
   );
 }
 
+const ACCOUNT_CACHE_TTL_MS = 5 * 60 * 1000;
+
 export class MentionApiClient {
   private readonly config: Config;
   private readonly apiOrigin: string;
@@ -252,7 +254,6 @@ export class MentionApiClient {
   private readonly userAgent: string;
   private cachedAccountId: string | null = null;
   private accountCacheExpiry = 0;
-  private readonly accountCacheTtl = 5 * 60 * 1000;
   private pendingAccountId: Promise<string> | null = null;
 
   constructor(config: Config, serverVersion: string) {
@@ -461,7 +462,7 @@ export class MentionApiClient {
 
   cacheAccountId(accountId: AccountId): void {
     this.cachedAccountId = accountId;
-    this.accountCacheExpiry = Date.now() + this.accountCacheTtl;
+    this.accountCacheExpiry = Date.now() + ACCOUNT_CACHE_TTL_MS;
   }
 
   private async fetchAccountId(): Promise<string> {
