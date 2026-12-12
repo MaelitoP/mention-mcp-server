@@ -1,15 +1,22 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { existsSync } from "node:fs";
+import { cp, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { assert, describe, expect, it, onTestFinished } from "vitest";
 import packageJson from "../../package.json" with { type: "json" };
 
 const packageRoot = fileURLToPath(new URL("../..", import.meta.url));
+const binEntry = packageJson.bin["mention-mcp-server"];
+const distMissingOutsideCi = !existsSync(join(packageRoot, "dist")) && !process.env.CI;
 
 const listAlertsSession = [
   {
@@ -145,5 +152,54 @@ describe("stdio entry point", () => {
 
     expect(await closed).toEqual([0, null]);
     expect(answeredIds).toEqual([1, 2]);
+  });
+});
+
+describe.skipIf(distMissingOutsideCi)("built entry point", () => {
+  const serverEnv = {
+    MENTION_API_KEY: "test-api-key",
+    MENTION_API_BASE_URL: "http://127.0.0.1:1",
+    MCP_LOG_LEVEL: "error",
+  };
+
+  it("should report the package.json version when spawned from the bin entry", async () => {
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [binEntry],
+      cwd: packageRoot,
+      env: serverEnv,
+    });
+    onTestFinished(() => transport.close());
+    const client = new Client({ name: "test-client", version: "1.0.0" });
+    await client.connect(transport);
+
+    expect(client.getServerVersion()?.version).toBe(packageJson.version);
+  });
+
+  it("should exit with status 1 when the package.json above the bin entry has no version string", async () => {
+    const copyRoot = await mkdtemp(join(tmpdir(), "mention-mcp-server-"));
+    onTestFinished(() => rm(copyRoot, { recursive: true, force: true }));
+    const nodeModulesDir = createRequire(import.meta.url)
+      .resolve.paths("@modelcontextprotocol/server")
+      ?.find((dir) => existsSync(join(dir, "@modelcontextprotocol", "server")));
+    assert(nodeModulesDir, "@modelcontextprotocol/server is not on the resolution path");
+    await cp(join(packageRoot, "dist"), join(copyRoot, "dist"), { recursive: true });
+    await symlink(nodeModulesDir, join(copyRoot, "node_modules"));
+    await writeFile(join(copyRoot, "package.json"), JSON.stringify({ type: "module" }));
+    const serverProcess = spawn(process.execPath, [join(copyRoot, binEntry)], {
+      env: { ...getDefaultEnvironment(), ...serverEnv },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    onTestFinished(() => {
+      serverProcess.kill();
+    });
+    const closed = once(serverProcess, "close");
+    let stderr = "";
+    serverProcess.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+      stderr += chunk;
+    });
+
+    expect(await closed).toEqual([1, null]);
+    expect(stderr).toContain("has no version string");
   });
 });
