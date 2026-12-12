@@ -3280,6 +3280,73 @@ describe("MCP server", () => {
     });
 
     it.each([
+      {
+        case: "a P1W series, and the avg they make out of range when its last day's bucket is dropped",
+        args: { from: "2026-11-09", to: "2026-11-18", interval: "P1W" },
+        response: statsResponse(
+          {
+            avg: "overflow",
+            max: "overflow",
+            min: 0,
+            total: "overflow",
+            data: { "2026-11-09": "overflow", "2026-11-16": 40, "2026-11-22": 0 },
+          },
+          {
+            direct_reach_per_interval: {
+              data: { "2026-11-09": { sum: "overflow", max: 500, avg: 45 } },
+            },
+          }
+        ),
+        expected: statsResponse(
+          { min: 40, data: { "2026-11-16": 40 } },
+          { direct_reach_per_interval: { data: { "2026-11-09": { max: 500, avg: 45 } } } }
+        ),
+      },
+      {
+        case: "a P1W series, and the NaN avg and -Infinity min they make",
+        args: { from: "2026-11-02", to: "2026-11-18", interval: "P1W" },
+        response: statsResponse({
+          data: {
+            "2026-11-02": "-overflow",
+            "2026-11-09": "overflow",
+            "2026-11-16": 40,
+            "2026-11-22": 0,
+          },
+        }),
+        expected: statsResponse({ data: { "2026-11-16": 40 } }),
+      },
+      {
+        case: "a P1D series",
+        args: { from: "2026-11-16", to: "2026-11-17", interval: "P1D" },
+        response: statsResponse({
+          avg: "overflow",
+          min: 0,
+          data: { "2026-11-16": "overflow", "2026-11-17": 0 },
+        }),
+        expected: statsResponse({ min: 0, data: { "2026-11-17": 0 } }),
+      },
+    ])(
+      "should leave out the numbers beyond the range of a double in $case",
+      async ({ args, response, expected }) => {
+        const body = JSON.stringify(response)
+          .replaceAll('"overflow"', "1e400")
+          .replace('"-overflow"', "-1e400");
+        const realClient = await connectWithFetch(async (url) =>
+          String(url).endsWith("/accounts/me")
+            ? Response.json({ account: { id: "test-account" } })
+            : new Response(body)
+        );
+
+        const result = await realClient.callTool({
+          name: "get_alert_stats",
+          arguments: { alerts: ["2000123"], ...args },
+        });
+
+        expect(parsedText(result)).toEqual(expected);
+      }
+    );
+
+    it.each([
       ["P1W", "2026-11-18", "2026-11-22"],
       ["P1W", "2026-11-22", "2026-11-22"],
       ["P1W", "2025-12-30", "2026-01-04"],

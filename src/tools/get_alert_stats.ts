@@ -5,6 +5,7 @@ import {
   type GetAlertStatsArgs,
   GetAlertStatsArgsSchema,
   MentionsPerIntervalSchema,
+  omitInfinity,
   PerIntervalSeriesSchema,
   type StatsAlertIdsResponse,
   StatsAlertIdsResponseSchema,
@@ -210,7 +211,7 @@ export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionA
       });
 
       return {
-        content: [{ type: "text", text: JSON.stringify(data) }],
+        content: [{ type: "text", text: JSON.stringify(data, omitInfinity) }],
       };
     }
   );
