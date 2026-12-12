@@ -6,9 +6,15 @@ function isLevel(value: string | undefined): value is Level {
   return value !== undefined && Object.hasOwn(severity, value);
 }
 
-function serialize(time: string, level: Level, msg: string, fields: Record<string, unknown>) {
+interface Fields {
+  context: Record<string, unknown> | undefined;
+  error?: unknown;
+}
+
+function serialize(time: string, level: Level, msg: string, fields: Fields) {
   try {
-    return JSON.stringify({ time, level, msg, ...fields });
+    const context = contextForLog(fields.context);
+    return JSON.stringify({ time, level, msg, context, error: fields.error });
   } catch (error) {
     return JSON.stringify({ time, level, msg, serializationError: errorText(error) });
   }
@@ -22,7 +28,7 @@ function errorText(error: unknown) {
   }
 }
 
-function write(level: Level, msg: string, fields: Record<string, unknown>) {
+function write(level: Level, msg: string, fields: Fields) {
   const configured = process.env.MCP_LOG_LEVEL;
   if (severity[level] < severity[isLevel(configured) ? configured : "info"]) {
     return;
@@ -91,6 +97,11 @@ function valueForLog(value: unknown): unknown {
   return json.length > MAX_LOGGED_LENGTH
     ? { ...TRUNCATED, length: json.length, json: json.slice(0, MAX_LOGGED_LENGTH) }
     : JSON.parse(json);
+}
+
+function contextForLog(context: Record<string, unknown> | undefined): unknown {
+  const json = JSON.stringify(context, (_key, value: unknown) => stringForLog(value) ?? value);
+  return json === undefined ? undefined : JSON.parse(json);
 }
 
 function errorForLog(error: unknown) {
