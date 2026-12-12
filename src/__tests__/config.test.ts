@@ -79,6 +79,12 @@ describe("Config", () => {
     { apiBaseUrl: "http://2130706433:8080/api", expected: "http://2130706433:8080/api" },
     { apiBaseUrl: "http://127.0.0.1.:8080/api", expected: "http://127.0.0.1.:8080/api" },
     { apiBaseUrl: "https://web.mention.com/api%3Fx", expected: "https://web.mention.com/api%3Fx" },
+    { apiBaseUrl: "https://web.mention.com/api/", expected: "https://web.mention.com/api" },
+    { apiBaseUrl: "https://web.mention.com/api\\/", expected: "https://web.mention.com/api" },
+    {
+      apiBaseUrl: "https://web.mention.com/.api/...",
+      expected: "https://web.mention.com/.api/...",
+    },
   ])("should accept MENTION_API_BASE_URL=$apiBaseUrl", ({ apiBaseUrl, expected }) => {
     process.env.MENTION_API_KEY = "test-api-key";
     process.env.MENTION_API_BASE_URL = apiBaseUrl;
@@ -91,6 +97,8 @@ describe("Config", () => {
   const remoteHttpError =
     "MENTION_API_BASE_URL must use https unless its host is localhost, [::1] or an address in 127.0.0.0/8";
   const queryOrFragmentError = "MENTION_API_BASE_URL must not have a query or fragment (? or #)";
+  const dotSegmentError =
+    'MENTION_API_BASE_URL must not have a "." or ".." path segment (also when written with %2e)';
 
   it.each([
     ["web.mention.com/api", invalidBaseUrlError],
@@ -111,6 +119,11 @@ describe("Config", () => {
     ["https://web.mention.com/api?", queryOrFragmentError],
     ["https://web.mention.com/api#", queryOrFragmentError],
     ["http://[::1]:8080/api?x=1", queryOrFragmentError],
+    ["http://localhost/api/..", dotSegmentError],
+    ["http://localhost/api/.", dotSegmentError],
+    ["https://web.mention.com/api/..\\v2", dotSegmentError],
+    ["https://web.mention.com/api/.%2E/", dotSegmentError],
+    ["http://localhost/api\\..", dotSegmentError],
   ])("should reject MENTION_API_BASE_URL=%j without repeating it", (apiBaseUrl, message) => {
     process.env.MENTION_API_KEY = "test-api-key";
     process.env.MENTION_API_BASE_URL = apiBaseUrl;
