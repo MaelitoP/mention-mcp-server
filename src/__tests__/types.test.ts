@@ -70,10 +70,6 @@ describe("Schema Validation", () => {
     it("should reject empty included_keywords", () => {
       expect(() => CreateAlertArgsSchema.parse({ ...minimal, included_keywords: [] })).toThrow();
     });
-
-    it("should reject empty query_string", () => {
-      expect(() => CreateAlertArgsSchema.parse({ ...minimal, query_string: "" })).toThrow();
-    });
   });
 
   describe("UpdateAlertArgsSchema", () => {

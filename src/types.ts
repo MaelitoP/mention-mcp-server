@@ -219,6 +219,10 @@ const DEFAULT_ALERT_SOURCES = [
   "instagram",
 ];
 
+const AlertQueryStringSchema = z
+  .string()
+  .regex(/\S/, "Expected a query with a character other than whitespace");
+
 export const CreateAlertArgsSchema = z
   .object({
     group_id: z.string().describe("Group to create the alert in: a group id from get_account"),
@@ -262,18 +266,14 @@ export const CreateAlertArgsSchema = z
       .describe(
         "Basic alert, with included_keywords: a website to monitor, whose domain acts like an included keyword. Cannot be combined with query_string."
       ),
-    query_string: z
-      .string()
-      .min(1)
-      .optional()
-      .describe(
-        "Advanced alert: a Boolean query in the syntax the tool description gives. Required unless included_keywords is passed, and cannot be combined with included_keywords, required_keywords, excluded_keywords or monitored_website."
-      ),
+    query_string: AlertQueryStringSchema.optional().describe(
+      "Advanced alert: a Boolean query in the syntax the tool description gives. Required unless included_keywords is passed, and cannot be combined with included_keywords, required_keywords, excluded_keywords or monitored_website."
+    ),
     languages: z
       .array(z.string())
       .default(["en"])
       .describe(
-        'Language codes from get_account\'s languages. The plan sets how many an alert can have, which get_account returns as max_languages_per_alert when the API gives it. Defaults to ["en"]. On an advanced alert they apply only to monitored pages and review pages: filter mentions by language with lang: in query_string.'
+        'Language codes from get_account\'s languages. The plan sets how many an alert can have, which get_account returns as max_languages_per_alert when the API gives it. Defaults to ["en"]. A basic alert needs at least one language. On an advanced alert they apply only to monitored pages and review pages: filter mentions by language with lang: in query_string.'
       ),
     countries: z
       .array(CountryCodeSchema)
@@ -284,6 +284,7 @@ export const CreateAlertArgsSchema = z
       ),
     sources: z
       .array(z.string())
+      .min(1)
       .default(DEFAULT_ALERT_SOURCES)
       .describe(
         `Source codes from get_account's sources. Defaults to ${DEFAULT_ALERT_SOURCES.join(", ")}.`
@@ -323,6 +324,7 @@ export const UpdateAlertArgsSchema = z
       .describe("New alert color code"),
     included_keywords: z
       .array(z.string())
+      .min(1)
       .optional()
       .describe(
         "Keywords to include. Basic alerts only. Replaces the alert's list; leave out to keep it."
@@ -339,18 +341,14 @@ export const UpdateAlertArgsSchema = z
       .describe(
         "Excluded keywords. Basic alerts only. Replaces the alert's list; leave out to keep it."
       ),
-    query_string: z
-      .string()
-      .min(1)
-      .optional()
-      .describe(
-        "Advanced query string. Advanced alerts only. Cannot be combined with included_keywords, required_keywords or excluded_keywords."
-      ),
+    query_string: AlertQueryStringSchema.optional().describe(
+      "Advanced query string. Advanced alerts only. Cannot be combined with included_keywords, required_keywords or excluded_keywords."
+    ),
     languages: z
       .array(z.string())
       .optional()
       .describe(
-        "Language codes from get_account's languages. The plan sets how many an alert can have, which get_account returns as max_languages_per_alert when the API gives it."
+        "Language codes from get_account's languages. The plan sets how many an alert can have, which get_account returns as max_languages_per_alert when the API gives it. A basic alert needs at least one language."
       ),
     countries: z
       .array(CountryCodeSchema)
@@ -361,6 +359,7 @@ export const UpdateAlertArgsSchema = z
       ),
     sources: z
       .array(z.string())
+      .min(1)
       .optional()
       .describe("Sources to monitor, from get_account's sources."),
     blocked_sites: z.array(z.string()).optional().describe("Domains to exclude from monitoring"),
