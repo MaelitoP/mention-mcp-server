@@ -698,6 +698,20 @@ export const GetAlertStatsArgsSchema = z.object({
     ),
 });
 
+export const StatsAlertIdsResponseSchema = z.looseObject({
+  // Not a record key schema: parseResponse prints the issue path, which would then hold the failing key.
+  stats: z
+    .unknown()
+    .refine(
+      (stats) =>
+        typeof stats !== "object" ||
+        stats === null ||
+        Object.keys(stats).every((key) => ALERT_ID.test(key)),
+      "Expected alert ids as keys: 1 to 20 digits"
+    )
+    .optional(),
+});
+
 export const StatsResponseSchema = z.looseObject({
   stats: z.record(z.string(), z.looseObject({})),
 });
