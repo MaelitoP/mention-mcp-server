@@ -47,6 +47,11 @@ function parseApiBaseUrl(value: string): string {
       "MENTION_API_BASE_URL must be an http or https URL of visible ASCII characters, with no spaces, user name or password"
     );
   }
+  if (/^\.|\.\./.test(url.hostname)) {
+    throw new Error(
+      "MENTION_API_BASE_URL must not have a host name that starts with a dot or has two dots in a row"
+    );
+  }
   if (url.protocol === "http:" && !isLoopbackHost(url.hostname)) {
     throw new Error(
       "MENTION_API_BASE_URL must use https unless its host is localhost, [::1] or an address in 127.0.0.0/8"
@@ -60,6 +65,16 @@ function parseApiBaseUrl(value: string): string {
   if (/[/\\](?:\.|%2e){1,2}(?=[/\\]|$)/i.test(value)) {
     throw new Error(
       'MENTION_API_BASE_URL must not have a "." or ".." path segment (also when written with %2e)'
+    );
+  }
+  if (/%2f|%5c/i.test(url.pathname)) {
+    throw new Error(
+      "MENTION_API_BASE_URL must not have an encoded / or \\ (%2f or %5c) in its path"
+    );
+  }
+  if (/\/\/[^/]/.test(url.pathname)) {
+    throw new Error(
+      "MENTION_API_BASE_URL must not have an empty path segment (two / or \\ in a row) other than trailing slashes"
     );
   }
   return value.replace(/(?<![/\\])[/\\]+$/, "");

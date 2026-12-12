@@ -80,7 +80,7 @@ describe("Config", () => {
     { apiBaseUrl: "http://127.0.0.1.:8080/api", expected: "http://127.0.0.1.:8080/api" },
     { apiBaseUrl: "https://web.mention.com/api%3Fx", expected: "https://web.mention.com/api%3Fx" },
     { apiBaseUrl: "https://web.mention.com/api/", expected: "https://web.mention.com/api" },
-    { apiBaseUrl: "https://web.mention.com/api\\/", expected: "https://web.mention.com/api" },
+    { apiBaseUrl: "https://web.mention.com/api/\\/", expected: "https://web.mention.com/api" },
     {
       apiBaseUrl: "https://web.mention.com/.api/...",
       expected: "https://web.mention.com/.api/...",
@@ -99,6 +99,12 @@ describe("Config", () => {
   const queryOrFragmentError = "MENTION_API_BASE_URL must not have a query or fragment (? or #)";
   const dotSegmentError =
     'MENTION_API_BASE_URL must not have a "." or ".." path segment (also when written with %2e)';
+  const hostDotsError =
+    "MENTION_API_BASE_URL must not have a host name that starts with a dot or has two dots in a row";
+  const encodedSeparatorError =
+    "MENTION_API_BASE_URL must not have an encoded / or \\ (%2f or %5c) in its path";
+  const emptySegmentError =
+    "MENTION_API_BASE_URL must not have an empty path segment (two / or \\ in a row) other than trailing slashes";
 
   it.each([
     ["web.mention.com/api", invalidBaseUrlError],
@@ -124,6 +130,15 @@ describe("Config", () => {
     ["https://web.mention.com/api/..\\v2", dotSegmentError],
     ["https://web.mention.com/api/.%2E/", dotSegmentError],
     ["http://localhost/api\\..", dotSegmentError],
+    ["https://./api", hostDotsError],
+    ["https://%2Eweb.mention.com/api", hostDotsError],
+    ["http://localhost../api", hostDotsError],
+    ["https://web.mention.com/api%2f..", encodedSeparatorError],
+    ["https://web.mention.com/api/%2F", encodedSeparatorError],
+    ["https://web.mention.com/api%5cv2", encodedSeparatorError],
+    ["http://localhost/api%5C..", encodedSeparatorError],
+    ["https://web.mention.com.//api", emptySegmentError],
+    ["http://localhost/api/\\v2", emptySegmentError],
   ])("should reject MENTION_API_BASE_URL=%j without repeating it", (apiBaseUrl, message) => {
     process.env.MENTION_API_KEY = "test-api-key";
     process.env.MENTION_API_BASE_URL = apiBaseUrl;
