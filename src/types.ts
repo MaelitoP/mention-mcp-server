@@ -100,7 +100,7 @@ export const ListAlertsArgsSchema = z.object({
     .describe("The cursor of a previous list_alerts result, to get the following page"),
 });
 
-const ALERT_ID = /^\d{1,20}$/;
+const ALERT_ID = /^(?:0|[1-9]\d{0,19})$/;
 
 const MAX_LOGGED_ID_LENGTH = 100;
 
@@ -114,7 +114,7 @@ export function idForLog(id: unknown): string | undefined {
 
 const AlertIdParamSchema = z
   .string()
-  .regex(ALERT_ID, "Expected an alert id from list_alerts: 1 to 20 digits");
+  .regex(ALERT_ID, "Expected an alert id from list_alerts: 1 to 20 digits without a leading zero");
 
 const CountryCodeSchema = z
   .string()
@@ -730,7 +730,7 @@ export const StatsAlertIdsResponseSchema = z.looseObject({
       if (badKey !== undefined) {
         ctx.addIssue({
           code: "custom",
-          message: "Expected alert ids as keys: 1 to 20 digits",
+          message: "Expected alert ids as keys: 1 to 20 digits without a leading zero",
           params: { key: idForLog(badKey) },
         });
         return;

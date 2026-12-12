@@ -556,6 +556,16 @@ describe("MCP server", () => {
         partial: false,
       },
       {
+        name: "an alert id with a leading zero in the stats of get_alert_stats",
+        tool: "get_alert_stats",
+        args: statsArgs,
+        response: { stats: { [alert.id]: {}, [`0${alert.id}`]: {} } },
+        error: "The Mention API returned an unexpected stats response (stats)",
+        what: "stats response",
+        endpoint: statsEndpoint,
+        partial: false,
+      },
+      {
         name: "__proto__ as an alert id in the stats of get_alert_stats",
         tool: "get_alert_stats",
         args: statsArgs,
@@ -1345,6 +1355,12 @@ describe("MCP server", () => {
         alert: { id: "4, alert 6", name: "D", query: {} },
         note: `${firstOnPage} (id)`,
         loggedId: '"4, alert 6"',
+      },
+      {
+        name: "by its position when its id starts with a zero",
+        alert: { id: "02000123", name: "Z", query: {} },
+        note: `${firstOnPage} (id)`,
+        loggedId: '"02000123"',
       },
       {
         name: "by its position when its id is a word, not digits",
@@ -3412,6 +3428,8 @@ describe("MCP server", () => {
           "1\ud800",
           "",
           "9".repeat(21),
+          "02000123",
+          "00",
         ].map((id) => ({
           tool,
           param,
@@ -3424,7 +3442,7 @@ describe("MCP server", () => {
 
       expect(result).toEqual(
         errorResult(
-          `Input validation error: Invalid arguments for tool ${tool}: ${param}: Expected an alert id from list_alerts: 1 to 20 digits`
+          `Input validation error: Invalid arguments for tool ${tool}: ${param}: Expected an alert id from list_alerts: 1 to 20 digits without a leading zero`
         )
       );
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
