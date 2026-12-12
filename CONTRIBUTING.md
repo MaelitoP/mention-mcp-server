@@ -28,6 +28,19 @@ To try a local build in an MCP client, run `npm run build` and point the client 
 
 The CI workflow (`.github/workflows/ci.yml`) runs `npm ci` and `npm run ci` on every pull request to `main` and every push to `main`, then checks that `dist/index.js` exists and that the package would not contain tests, type declarations or source maps.
 
+### Dependency install scripts
+
+npm reads the `allowScripts` field of `package.json` from version 11.16 on. A dependency's install script runs when its entry is `true` and is skipped when it is `false`. Without an entry, npm 11 runs it and ends `npm install` and `npm ci` with a warning that lists it, and npm 12 skips it. npm 10, which Node.js 22 bundles, ignores the field and runs every script.
+
+Both packages are denied:
+
+- `esbuild`, a dependency of `tsx`: its `postinstall` script downloads esbuild's binary when the platform package, such as `@esbuild/linux-x64`, is missing, but npm installs that package as an optional dependency, so do not omit optional dependencies. On macOS and Linux the script also puts the binary in place of the `esbuild` command's JavaScript wrapper, and nothing in the project runs that command: `tsx` goes through esbuild's JavaScript API, which finds the binary and checks its version itself.
+- `fsevents`, an optional macOS dependency of `tsx` and `vite`: version 2.3.3 has no install script and ships its compiled binary, but the lockfile marks it as having one, so npm lists it on macOS. npm installs it only on macOS, so `npm install-scripts prune` run elsewhere removes this entry: keep it.
+
+A `false` entry covers every version of the package, so npm never lists it again, even if a later version needs its script. To approve such a package, delete its entry first: `npm approve-scripts` leaves a denied package unchanged.
+
+When the warning lists a new package, read its install script. If the project works without it, run `npm deny-scripts <package>`, which writes `"<package>": false`. If it needs it, run `npm approve-scripts <package>`, which writes `"<package>@<version>": true` for the installed version only: after an upgrade, npm 11 lists the package again and npm 12 skips its script until it is approved again and `npm rebuild` runs.
+
 ### Editor setup
 
 TypeScript 7 no longer ships `tsserver`, so an editor that loads the project's TypeScript through it reports false errors such as "Cannot find name 'Promise'". Configure the editor to start `node_modules/.bin/tsc --lsp --stdio` from the repository root as its TypeScript language server instead: it runs the project's TypeScript 7, which `npm install` puts there. Do not start it with `npx tsc`: without `node_modules`, `npx` downloads the unrelated npm package `tsc`, and does not ask first when an editor starts it. The equivalent VS Code setting has not been checked.
