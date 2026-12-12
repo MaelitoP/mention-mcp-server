@@ -22,7 +22,7 @@
     "lint": "biome lint --error-on-warnings .",
     "lint:fix": "biome lint --write .",
     "format": "biome format --write .",
-    "check": "biome check --error-on-warnings . && tsc --noEmit",
+    "check": "biome check --error-on-warnings . && tsc --noEmit && tsc -p scripts && node scripts/check-unused-exports.mjs",
     "check:fix": "biome check --write .",
     "ci": "npm run check && npm run build && npm run test:run",
     "version": "biome format --write package.json"

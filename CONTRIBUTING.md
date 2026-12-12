@@ -20,7 +20,7 @@ npm install
 | `npm run lint` | Lint with Biome. As in `check`, warnings fail it like errors |
 | `npm run lint:fix` | Lint with Biome and apply the safe fixes |
 | `npm run format` | Format with Biome |
-| `npm run check` | Check linting, formatting and import order with Biome, then type-check with `tsc --noEmit`. Biome warnings fail it like errors; an explicit `any` is reported without failing it |
+| `npm run check` | Check linting, formatting and import order with Biome, type-check `src` with `tsc --noEmit` and `scripts` with `tsc -p scripts`, then fail on [unused exports](#unused-exports). Biome warnings fail it like errors; an explicit `any` is reported without failing it |
 | `npm run check:fix` | Apply Biome's safe lint fixes, formatting and import order |
 | `npm run ci` | `check`, `build` and `test:run`, as CI runs them |
 
@@ -29,6 +29,12 @@ The tests of the built entry point run `dist/index.js`, so rebuild with `npm run
 To try a local build in an MCP client, run `npm run build` and point the client at `node` with the absolute path of `dist/index.js` as argument, instead of `npx`.
 
 The CI workflow (`.github/workflows/ci.yml`) runs `npm ci` and `npm run ci` on every pull request to `main` and every push to `main`, then checks that `dist/index.js` exists and that the package would not contain tests, type declarations or source maps.
+
+### Unused exports
+
+`npm run check` ends with `scripts/check-unused-exports.mjs`, which reads `tsconfig.build.json` in the working directory, the repository root under `npm run`, and fails on an export of a file under `src` that no other file under `src`, outside `src/__tests__`, imports. Tests under `src/__tests__` do not count as importers: `tsconfig.build.json` leaves them out. So do not export a function only so that a test can call it: test it through the exported function that uses it, and drop the `export` of anything that only its own file uses.
+
+The script counts default, named and type imports. An import of a local alias, such as `g` from `export { f as g }` or the default from `export default f`, counts for the alias, not for the export `f`. A namespace import, `import * as name`, counts as importing every export of the module. An import through a re-export, `export { name } from` or `export * from`, counts for the re-export and for the export it names, so a re-export that nothing imports is reported, and an unused export that `export *` passes on is reported in both files. A dynamic `import()`, an `import()` type, with or without `typeof`, `import name = require()` and an import through `export * as name from` do not count: an export used only that way is reported.
 
 ### Dependency install scripts
 
@@ -74,6 +80,10 @@ if (matched === 0) throw new Error("No rule matched: check the output of biome e
 ```
 
 Set each printed rule to `"error"` under its group in `linter.rules` of `biome.json`, then run `npm run check` and fix what it reports. Nursery rules are left out: `biome explain` marks some of them as recommended, but the `recommended` preset does not turn them on. Do not give a whole group a severity, such as `"style": "error"`: that also turns on the group's rules that are not recommended.
+
+### Upgrading TypeScript
+
+`scripts/check-unused-exports.mjs` uses `typescript/unstable/sync` and `typescript/unstable/ast/is`, the programmatic API of TypeScript 7, which can change in any TypeScript release. `npm run check` type-checks the script against the installed declarations with `tsc -p scripts`, so a member that a release renames or removes fails it, and `src/__tests__/check-unused-exports.test.ts` runs the script on a small project, so a release after which it stops reporting an unused export fails `npm run test:run`. The test covers named, type, default and namespace imports, an `export { name }` list and local aliases: after an upgrade that changes the API, also check the re-exports described under [Unused exports](#unused-exports).
 
 ## Releasing
 
