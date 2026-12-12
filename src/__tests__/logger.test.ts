@@ -46,34 +46,100 @@ describe("Logger", () => {
     ]);
   });
 
+  it("should log the code of an error but not its other fields", () => {
+    const { entries } = captureOutput();
+
+    logError(
+      "Failed to start MCP server",
+      Object.assign(new Error("ENOENT: no such file or directory, open '/app/package.json'"), {
+        code: "ENOENT",
+        errno: -2,
+        syscall: "open",
+        path: "/app/package.json",
+      })
+    );
+
+    expect(entries()[0].error).toEqual({
+      name: "Error",
+      message: "ENOENT: no such file or directory, open '/app/package.json'",
+      code: "ENOENT",
+      stack: expect.any(String),
+    });
+  });
+
   const circular: Record<string, unknown> = {};
   circular.self = circular;
+
+  const refused = (address: string) =>
+    Object.assign(new Error(`connect ECONNREFUSED ${address}:443`), {
+      code: "ECONNREFUSED",
+      syscall: "connect",
+      address,
+      port: 443,
+    });
+  const loggedRefused = (address: string) => ({
+    name: "Error",
+    message: `connect ECONNREFUSED ${address}:443`,
+    code: "ECONNREFUSED",
+  });
+
+  const listingItself = new AggregateError([], "retrying");
+  listingItself.errors.push(listingItself);
 
   it.each([
     {
       label: "a fetch failure",
-      cause: new TypeError("fetch failed", {
-        cause: Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:443"), {
-          code: "ECONNREFUSED",
-          syscall: "connect",
-          address: "127.0.0.1",
-          port: 443,
-        }),
-      }),
-      logged: {
-        name: "TypeError",
-        message: "fetch failed",
-        cause: {
-          name: "Error",
-          message: "connect ECONNREFUSED 127.0.0.1:443",
-          code: "ECONNREFUSED",
-        },
-      },
+      cause: new TypeError("fetch failed", { cause: refused("127.0.0.1") }),
+      logged: { name: "TypeError", message: "fetch failed", cause: loggedRefused("127.0.0.1") },
     },
     {
       label: "a timeout",
       cause: new DOMException("The operation was aborted due to timeout", "TimeoutError"),
       logged: { name: "TimeoutError", message: "The operation was aborted due to timeout" },
+    },
+    {
+      label: "an aggregate error with more errors than are listed",
+      cause: Object.assign(
+        new AggregateError(
+          [refused("127.0.0.1"), "Bearer test-api-key", refused("::1"), refused("10.0.0.1")],
+          ""
+        ),
+        { code: "ECONNREFUSED" }
+      ),
+      logged: {
+        name: "AggregateError",
+        message: "",
+        code: "ECONNREFUSED",
+        errors: [
+          loggedRefused("127.0.0.1"),
+          { type: "string" },
+          loggedRefused("::1"),
+          { truncated: true },
+        ],
+      },
+    },
+    {
+      label: "an aggregate error with as many errors as are listed",
+      cause: new AggregateError([refused("127.0.0.1"), refused("::1"), refused("10.0.0.1")], ""),
+      logged: {
+        name: "AggregateError",
+        message: "",
+        errors: [loggedRefused("127.0.0.1"), loggedRefused("::1"), loggedRefused("10.0.0.1")],
+      },
+    },
+    {
+      label: "an aggregate error that lists itself, without following its errors",
+      cause: listingItself,
+      logged: {
+        name: "AggregateError",
+        message: "retrying",
+        errors: [{ name: "AggregateError", message: "retrying" }],
+      },
+    },
+    {
+      label: "an aggregate error whose errors are not an array",
+      cause: Object.assign(new AggregateError([], "retrying"), { errors: null }),
+      logged: { name: "AggregateError", message: "retrying" },
     },
     { label: "a string", cause: "Bearer test-api-key", logged: { type: "string" } },
     { label: "a circular object", cause: circular, logged: { type: "object" } },
@@ -98,16 +164,29 @@ describe("Logger", () => {
     ]);
   });
 
-  it("should stop after five levels of causes even when the chain loops", () => {
-    const { entries } = captureOutput();
-    const error = new Error("retrying");
-    error.cause = error;
-    const retrying = (cause?: object) => ({ name: "Error", message: "retrying", cause });
+  const looping = new Error("retrying");
+  looping.cause = looping;
+  const fiveCausesDeep = [1, 2, 3, 4, 5].reduce(
+    (cause) => new Error("retrying", { cause }),
+    new Error("retrying")
+  );
 
-    logError("Request failed", error);
+  it.each([
+    { label: "loops", error: looping, cut: { truncated: true } },
+    { label: "ends at the fifth cause", error: fiveCausesDeep, cut: undefined },
+  ])(
+    "should log five levels of causes and mark a cut only when the chain $label",
+    ({ error, cut }) => {
+      const { entries } = captureOutput();
+      const retrying = (cause?: object) => ({ name: "Error", message: "retrying", cause });
 
-    expect(entries()[0].error.cause).toEqual(retrying(retrying(retrying(retrying(retrying())))));
-  });
+      logError("Request failed", error);
+
+      expect(entries()[0].error.cause).toEqual(
+        retrying(retrying(retrying(retrying(retrying(cut)))))
+      );
+    }
+  );
 
   it.each([
     { level: undefined, expected: ["info", "warn"] },

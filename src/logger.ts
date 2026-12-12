@@ -24,35 +24,50 @@ function write(level: Level, msg: string, fields: Record<string, unknown>) {
 }
 
 const MAX_CAUSE_DEPTH = 5;
+const MAX_AGGREGATED_ERRORS = 3;
+const TRUNCATED = { truncated: true } as const;
 
-function summarizeCause(cause: unknown, levelsLeft: number): unknown {
-  if (cause === undefined || levelsLeft === 0) {
-    return undefined;
-  }
-  // Only the type of a non-Error cause: it can hold secrets, or cycles that would void the whole entry.
-  if (!(cause instanceof Error)) {
-    return { type: typeof cause };
+function describeError(error: unknown) {
+  // Only the type of a non-Error value: it can hold secrets, or cycles that would void the whole entry.
+  if (!(error instanceof Error)) {
+    return { type: typeof error };
   }
   return {
-    name: cause.name,
-    message: cause.message,
-    code: "code" in cause && typeof cause.code === "string" ? cause.code : undefined,
-    cause: summarizeCause(cause.cause, levelsLeft - 1),
+    name: error.name,
+    message: error.message,
+    code: "code" in error && typeof error.code === "string" ? error.code : undefined,
+  };
+}
+
+function describeErrors(errors: unknown[]) {
+  const described = errors.slice(0, MAX_AGGREGATED_ERRORS).map(describeError);
+  return errors.length > MAX_AGGREGATED_ERRORS ? [...described, TRUNCATED] : described;
+}
+
+function summarizeError(error: unknown, depth: number): Record<string, unknown> | undefined {
+  if (error === undefined) {
+    return undefined;
+  }
+  if (depth > MAX_CAUSE_DEPTH) {
+    return TRUNCATED;
+  }
+  if (!(error instanceof Error)) {
+    return describeError(error);
+  }
+  return {
+    ...describeError(error),
+    errors:
+      error instanceof AggregateError && Array.isArray(error.errors)
+        ? describeErrors(error.errors)
+        : undefined,
+    cause: summarizeError(error.cause, depth + 1),
   };
 }
 
 export function logError(message: string, error?: unknown, context?: Record<string, unknown>) {
   write("error", message, {
     context,
-    error:
-      error instanceof Error
-        ? {
-            name: error.name,
-            message: error.message,
-            stack: error.stack,
-            cause: summarizeCause(error.cause, MAX_CAUSE_DEPTH),
-          }
-        : error,
+    error: error instanceof Error ? { ...summarizeError(error, 0), stack: error.stack } : error,
   });
 }
 

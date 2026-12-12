@@ -59,7 +59,7 @@ A `prompts/get` call for `weekly-brand-report` validates its arguments against `
 
 ## Logging
 
-`src/logger.ts` writes one JSON object per line to standard error, with `time`, `level`, `msg`, `context` and, for an error, `error`. An `Error` is logged with its name, message and stack, and its `cause` chain up to 5 levels with the name, message and `code` of each cause, or only the type of a cause that is not an `Error`. Standard output carries only MCP messages. Each write reads the level from `MCP_LOG_LEVEL`: `debug`, `info`, `warn` or `error`, any other value counting as `info`. Each API request is logged at `debug`, each successful tool call at `info`, each alert that `list_alerts` leaves out at `warn`, and each failed request or unexpected response at `error`.
+`src/logger.ts` writes one JSON object per line to standard error, with `time`, `level`, `msg`, `context` and, for an error, `error`. An `Error` is logged with its name, message, `code` and stack, and its `cause` chain up to 5 levels with the name, message and `code` of each cause, or only the type of a cause that is not an `Error`. A chain cut at that limit ends with `{"truncated": true}`. An `AggregateError`, logged or in the chain, also lists the name, message and `code` of its first 3 `errors`, or the type of one that is not an `Error`, followed by `{"truncated": true}` when it has more. Standard output carries only MCP messages. Each write reads the level from `MCP_LOG_LEVEL`: `debug`, `info`, `warn` or `error`, any other value counting as `info`. Each API request is logged at `debug`, each successful tool call at `info`, each alert that `list_alerts` leaves out at `warn`, and each failed request or unexpected response at `error`.
 
 ## Adding a tool
 
