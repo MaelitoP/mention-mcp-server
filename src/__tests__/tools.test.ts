@@ -1003,7 +1003,7 @@ describe("MCP server", () => {
           },
           null,
           { id: "2000004", name: null, query: { type: "basic" } },
-          { id: "5", name: "E", query: { type: "basic" } },
+          { id: "5", name: "", query: { type: "basic" } },
         ],
         _links: { more: { params: { cursor: "page2" } } },
       });
@@ -1014,16 +1014,12 @@ describe("MCP server", () => {
         content: [
           {
             type: "text",
-            text: "Left out of alerts because of an unexpected shape in the Mention API response: the alert at position 3, alert 2000004 (name).",
+            text: "Left out of alerts because of an unexpected shape in the Mention API response: the alert at position 3 on this page of the Mention API response, alert 2000004 (name).",
           },
           {
             type: "text",
             text: JSON.stringify({
-              alerts: [
-                { id: "1", name: "A" },
-                { id: "2", name: "B" },
-                { id: "5", name: "E" },
-              ],
+              alerts: [{ id: "1", name: "A" }, { id: "2", name: "B" }, { id: "5" }],
               cursor: "page2",
             }),
           },
@@ -1033,11 +1029,18 @@ describe("MCP server", () => {
       expect(vi.mocked(logWarn).mock.calls).toEqual([
         [
           warning,
-          { alert: "the alert at position 3", issues: [expect.objectContaining({ path: [] })] },
+          {
+            alert: "the alert at position 3 on this page of the Mention API response",
+            issues: [expect.objectContaining({ path: [] })],
+          },
         ],
         [
           warning,
-          { alert: "alert 2000004", issues: [expect.objectContaining({ path: ["name"] })] },
+          {
+            alert: "alert 2000004",
+            id: '"2000004"',
+            issues: [expect.objectContaining({ path: ["name"] })],
+          },
         ],
       ]);
       expect(logInfo).toHaveBeenCalledExactlyOnceWith("Alerts listed", {
@@ -1049,23 +1052,46 @@ describe("MCP server", () => {
       });
     });
 
+    const firstOnPage = "the alert at position 1 on this page of the Mention API response";
+
     it.each([
       {
-        name: "by its id when the id is a number",
-        alert: { id: 7, name: "G", query: {} },
-        note: "alert 7 (id)",
+        name: "by its id when the id is a number that JSON.parse reads exactly",
+        alert: { id: 2 ** 53 - 1, name: "G", query: {} },
+        note: "alert 9007199254740991 (id)",
+        loggedId: "9007199254740991",
       },
       {
         name: "by its position when the other alert tools would reject its id",
         alert: { id: "4, alert 6", name: "D", query: {} },
-        note: "the alert at position 1 (id)",
+        note: `${firstOnPage} (id)`,
+        loggedId: '"4, alert 6"',
       },
       {
         name: "by its position when its id is a word, not digits",
         alert: { id: "stats", name: "S", query: {} },
-        note: "the alert at position 1 (id)",
+        note: `${firstOnPage} (id)`,
+        loggedId: '"stats"',
       },
-    ])("should name a left-out alert $name", async ({ alert, note }) => {
+      {
+        name: "by its position when its id is a number that JSON.parse may have rounded",
+        alert: { id: 2 ** 53, name: "R", query: {} },
+        note: `${firstOnPage} (id)`,
+        loggedId: "9007199254740992",
+      },
+      {
+        name: "by its position and log the first 100 characters of a longer id",
+        alert: { id: "😀".repeat(200), name: "L", query: {} },
+        note: `${firstOnPage} (id)`,
+        loggedId: `"${"😀".repeat(100)}"`,
+      },
+      {
+        name: "by its position and log only the type of an object id",
+        alert: { id: { value: "2000001" }, name: "O", query: {} },
+        note: `${firstOnPage} (id)`,
+        loggedId: "object",
+      },
+    ])("should name a left-out alert $name", async ({ alert, note, loggedId }) => {
       mockApiClient.makeRequest.mockResolvedValue({ alerts: [alert] });
 
       const result = await callTool("list_alerts", {});
@@ -1079,6 +1105,10 @@ describe("MCP server", () => {
           { type: "text", text: JSON.stringify({ alerts: [] }) },
         ],
       });
+      expect(logWarn).toHaveBeenCalledExactlyOnceWith(
+        "Unexpected alert in a Mention API alert list",
+        expect.objectContaining({ id: loggedId })
+      );
     });
 
     it("should leave out a quota_used that is out of range or not a number instead of failing the page", async () => {
@@ -1502,6 +1532,14 @@ describe("MCP server", () => {
         name: "an alert with a numeric id",
         body: JSON.stringify({ alert: { ...basicAlert, id: 2000001 } }),
         text: `The Mention API returned an unexpected alert (alert.id)\nThe alert was probably created anyway, with id 2000001. ${retryWarning}`,
+      },
+      {
+        name: "an alert with a numeric id that JSON.parse may have rounded",
+        body: JSON.stringify({ alert: { ...basicAlert, id: "rounded" } }).replace(
+          '"rounded"',
+          "12345678901234567891"
+        ),
+        text: `The Mention API returned an unexpected alert (alert.id)\nThe alert was probably created anyway. ${retryWarning}`,
       },
       {
         name: "an empty body",

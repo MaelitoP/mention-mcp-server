@@ -17,6 +17,7 @@ import {
 } from "../types.js";
 
 const MAX_QUERY_SUMMARY_LENGTH = 100;
+const MAX_LOGGED_ID_LENGTH = 100;
 
 function formatKeyword(keyword: string) {
   const collapsed = keyword.replace(/\s+/g, " ");
@@ -47,7 +48,7 @@ function querySummary(query: ListedAlert["query"]) {
 function compactAlert(alert: ListedAlert) {
   return {
     id: alert.id,
-    name: alert.name,
+    name: alert.name || undefined,
     group_id: alert.group_id || undefined,
     paused: alert.paused || undefined,
     query: querySummary(alert.query),
@@ -55,6 +56,18 @@ function compactAlert(alert: ListedAlert) {
     languages: alert.languages?.length ? alert.languages : undefined,
     quota_used: alert.quota_used || undefined,
   };
+}
+
+function idForLog(item: unknown) {
+  if (typeof item !== "object" || item === null || !("id" in item)) {
+    return undefined;
+  }
+  const { id } = item;
+  if (typeof id === "string") {
+    return JSON.stringify(Array.from(id).slice(0, MAX_LOGGED_ID_LENGTH).join(""));
+  }
+  // Only the type of an object or array: JSON.stringify can overflow the stack on a deeply nested one.
+  return typeof id === "object" && id !== null ? "object" : JSON.stringify(id);
 }
 
 function parseAlerts(items: unknown[]) {
@@ -70,9 +83,10 @@ function parseAlerts(items: unknown[]) {
     const label =
       id !== undefined && isAlertId(String(id))
         ? `alert ${id}`
-        : `the alert at position ${index + 1}`;
+        : `the alert at position ${index + 1} on this page of the Mention API response`;
     logWarn("Unexpected alert in a Mention API alert list", {
       alert: label,
+      id: idForLog(item),
       issues: result.error.issues,
     });
     leftOut.push(withFirstIssuePath(label, result.error));
@@ -103,7 +117,7 @@ export function registerListAlertsTool(server: McpServer, apiClient: MentionAPIC
     "list_alerts",
     {
       title: "List Alerts",
-      description: `List the account's alerts. Each alert has id, name, group_id, paused, query, sources, languages and quota_used; a field that is missing, empty, false or zero is left out. query is a one-line summary cut at ${MAX_QUERY_SUMMARY_LENGTH} characters: an advanced alert's query string, or a basic alert's included, required and excluded keywords. get_alert returns an alert's untruncated query and its settings. An alert that the Mention API returns in an unexpected shape is left out and named, by id or position, in a note before the result; get_alert fails on it too. When the result has a cursor, more alerts remain: pass it back as cursor, with the same limit if one was given, to get the following page.`,
+      description: `List the account's alerts. Each alert has id, name, group_id, paused, query, sources, languages and quota_used; a field that is missing, empty, false or zero is left out. query is a one-line summary cut at ${MAX_QUERY_SUMMARY_LENGTH} characters: an advanced alert's query string, or a basic alert's included, required and excluded keywords. get_alert returns an alert's untruncated query and its settings. An alert that the Mention API returns in an unexpected shape is left out and named in a note before the result, by id or by its position on that page of the Mention API response; get_alert fails on it too. When the result has a cursor, more alerts remain: pass it back as cursor, with the same limit if one was given, to get the following page.`,
       inputSchema: ListAlertsArgsSchema,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
