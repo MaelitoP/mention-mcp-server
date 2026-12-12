@@ -253,6 +253,10 @@ describe("MCP server", () => {
 
       expect(getAlertStats?.inputSchema).toHaveProperty("required", ["alerts", "interval"]);
       expect(getAlertStats?.inputSchema).toHaveProperty("properties.to.pattern");
+      expect(getAlertStats?.inputSchema).toHaveProperty(
+        ["properties", "author_influence.score", "pattern"],
+        "^(\\d+:\\d*|:\\d+)$"
+      );
       expect(getAlertStats?.inputSchema).not.toHaveProperty("properties.important");
       expect(getAlertStats?.inputSchema).not.toHaveProperty("properties.week_day_by_hour_stats");
     });
@@ -2829,6 +2833,9 @@ describe("MCP server", () => {
         suffix: "week_day_stats=false",
       },
       { extra: { "author_influence.score": "50:100" }, suffix: "author_influence.score=50%3A100" },
+      { extra: { "author_influence.score": ":90" }, suffix: "author_influence.score=%3A90" },
+      { extra: { "author_influence.score": "30:" }, suffix: "author_influence.score=30%3A" },
+      { extra: { "author_influence.score": "50:50" }, suffix: "author_influence.score=50%3A50" },
     ])("should send $extra as $suffix", async ({ extra, suffix }) => {
       mockApiClient.makeRequest.mockResolvedValue(oneAlertStats);
 
@@ -2863,6 +2870,9 @@ describe("MCP server", () => {
 
     const statsDateTimeError =
       "Expected a date (2026-11-01) or a date-time (2026-11-01T08:00:00) with optional fractional seconds and an optional trailing Z, in the years 1000 to 2999, with a time from 00:00:00 to 23:59:59";
+    const scoreFormatError =
+      "Expected min:max in whole numbers, with a minimum, a maximum or both, such as 50:100, 30: or :90";
+    const scoreOrderError = "Expected a minimum not above the maximum";
 
     it("should reject a date-time with an offset", async () => {
       const result = await callTool("get_alert_stats", {
@@ -2922,6 +2932,14 @@ describe("MCP server", () => {
       [{ to: "2026-11-01T08:00:00-99:99" }, `to: ${statsDateTimeError}`],
       [{ to: "9999-12-31", interval: "P1W" }, `to: ${statsDateTimeError}`],
       [{ to: "0000-01-03" }, `to: ${statsDateTimeError}`],
+      [{ "author_influence.score": ":" }, `author_influence.score: ${scoreFormatError}`],
+      [{ "author_influence.score": "abc" }, `author_influence.score: ${scoreFormatError}`],
+      [{ "author_influence.score": "-1:5" }, `author_influence.score: ${scoreFormatError}`],
+      [{ "author_influence.score": "90:50" }, `author_influence.score: ${scoreOrderError}`],
+      [
+        { "author_influence.score": "9007199254740993:9007199254740992" },
+        `author_influence.score: ${scoreOrderError}`,
+      ],
     ])("should reject %j", async (args, message) => {
       const result = await callTool("get_alert_stats", {
         alerts: ["2000123"],
