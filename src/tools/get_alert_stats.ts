@@ -10,6 +10,7 @@ import {
   type StatsResponse,
   StatsResponseSchema,
 } from "../types.js";
+import { textResult } from "./text_result.js";
 
 function todayIn(timeZone: string): string {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -207,9 +208,7 @@ export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionA
         partial,
       });
 
-      return {
-        content: [{ type: "text", text: JSON.stringify(data, omitInfinity) }],
-      };
+      return textResult(JSON.stringify(data, omitInfinity));
     }
   );
 }

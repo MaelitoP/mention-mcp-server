@@ -50,8 +50,8 @@ function failingBody(error: unknown) {
   return new ReadableStream({ start: (controller) => controller.error(error) });
 }
 
-function textResult(text: string) {
-  return { content: [{ type: "text", text }] };
+function textResult(...texts: string[]) {
+  return { content: texts.map((text) => ({ type: "text", text })) };
 }
 
 function errorResult(text: string | RegExp) {
@@ -3865,6 +3865,153 @@ describe("MCP server", () => {
         )
       );
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("hidden characters", () => {
+    const mentionsArgs = { alert_id: "2000001" };
+    const mentionWithText = (description: string) => ({ mentions: [{ id: "5001", description }] });
+    const mentionText = (text: string) => JSON.stringify({ mentions: [{ id: "5001", text }] });
+    const renamedAlert = { alert: { ...basicAlert, name: "a\u202Eb" } };
+    const renamedAlertSettings = JSON.stringify({ ...basicAlertSettings, name: "ab" });
+
+    it.each([
+      {
+        action: "remove",
+        name: "an embedding and an override",
+        tool: "get_account",
+        args: {},
+        response: {
+          account: { id: "test-account", groups: [{ id: "1000001", name: "a\u202Ab\u202Ec" }] },
+        },
+        texts: [
+          JSON.stringify({ account_id: "test-account", groups: [{ id: "1000001", name: "abc" }] }),
+        ],
+      },
+      {
+        action: "remove",
+        name: "isolates",
+        tool: "list_alerts",
+        args: {},
+        response: { alerts: [{ ...basicAlert, name: "a\u2066b\u2069c" }] },
+        texts: [
+          JSON.stringify({
+            alerts: [
+              {
+                id: "2000001",
+                name: "abc",
+                group_id: "group-1",
+                query:
+                  "included: Example Corp, examplecorp; required: launch; excluded: Example Corpus",
+                sources: ["news", "web"],
+                languages: ["en", "fr"],
+                quota_used: 545,
+              },
+            ],
+          }),
+        ],
+      },
+      {
+        action: "remove",
+        name: "tag characters",
+        tool: "search_mentions",
+        args: mentionsArgs,
+        response: mentionWithText("a\u{E0000}b\u{E0041}c\u{E007F}"),
+        texts: [mentionText("abc")],
+      },
+      {
+        action: "remove",
+        name: "a tag character and an isolate between lone surrogates in keys",
+        tool: "get_alert_stats",
+        args: { alerts: ["2000123"], ...range },
+        response: {
+          stats: {
+            "2000123": { languages_total: { "en\u{E0041}": 3, "fr\udb40\u2066\udc41": 2 } },
+          },
+        },
+        texts: [JSON.stringify({ stats: { "2000123": { languages_total: { en: 3, fr: 2 } } } })],
+      },
+      {
+        action: "remove",
+        name: "an override between lone surrogates in a note",
+        tool: "search_mentions",
+        args: mentionsArgs,
+        response: { mentions: [{ id: "5001", source_type: "web\udb40\u202E\udc41" }] },
+        texts: [
+          "The Mention API does not provide the title or text of 1 of these mentions (web).",
+          JSON.stringify({ mentions: [{ id: "5001", source: "web" }] }),
+        ],
+      },
+      {
+        action: "remove",
+        name: "an override",
+        tool: "get_alert",
+        args: { alert_id: "2000001" },
+        response: renamedAlert,
+        texts: [renamedAlertSettings],
+      },
+      {
+        action: "remove",
+        name: "an override",
+        tool: "create_alert",
+        args: { group_id: "group-1", name: "Example Corp", included_keywords: ["A"] },
+        response: renamedAlert,
+        texts: [renamedAlertSettings],
+      },
+      {
+        action: "remove",
+        name: "an override",
+        tool: "update_alert",
+        args: { alert_id: "2000001", name: "B" },
+        response: renamedAlert,
+        texts: [renamedAlertSettings],
+      },
+      {
+        action: "keep",
+        name: "a zero-width joiner sequence with variation selectors",
+        tool: "search_mentions",
+        args: mentionsArgs,
+        response: mentionWithText("\u{1F441}\uFE0F\u200D\u{1F5E8}\uFE0F"),
+        texts: [mentionText("\u{1F441}\uFE0F\u200D\u{1F5E8}\uFE0F")],
+      },
+      {
+        action: "keep",
+        name: "a zero-width non-joiner",
+        tool: "search_mentions",
+        args: mentionsArgs,
+        response: mentionWithText("\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645"),
+        texts: [mentionText("\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645")],
+      },
+      {
+        action: "keep",
+        name: "the right-to-left, left-to-right and Arabic letter marks",
+        tool: "search_mentions",
+        args: mentionsArgs,
+        response: mentionWithText("\u05E9\u05DC\u05D5\u05DD\u200F 2026\u200E \u0661\u061C-\u0662"),
+        texts: [mentionText("\u05E9\u05DC\u05D5\u05DD\u200F 2026\u200E \u0661\u061C-\u0662")],
+      },
+      {
+        action: "keep",
+        name: "a backslash before the text of a lone surrogate escape",
+        tool: "search_mentions",
+        args: mentionsArgs,
+        response: mentionWithText(String.raw`C:\udb40\\udc41`),
+        texts: [mentionText(String.raw`C:\udb40\\udc41`)],
+      },
+      {
+        action: "keep",
+        name: "a zero-width space and a soft hyphen",
+        tool: "search_mentions",
+        args: mentionsArgs,
+        response: mentionWithText("co\u00ADoperation\u200Bday"),
+        texts: [mentionText("co\u00ADoperation\u200Bday")],
+      },
+    ])("should $action $name in the result of $tool", async ({ tool, args, response, texts }) => {
+      mockApiClient.makeRequest.mockResolvedValue(response);
+
+      const result = await callTool(tool, args);
+
+      expect(result).toEqual(textResult(...texts));
     });
   });
 

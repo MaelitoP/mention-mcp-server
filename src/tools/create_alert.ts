@@ -14,6 +14,7 @@ import {
   CreateAlertArgsSchema,
 } from "../types.js";
 import { alertSettings } from "./alert_settings.js";
+import { textResult } from "./text_result.js";
 
 function probablyCreatedMessage(reason: string, id?: string) {
   return `${reason}\nThe alert was probably created anyway${id === undefined ? "" : `, with id ${id}`}. Do not call create_alert again for it: call list_alerts to find it.`;
@@ -83,7 +84,7 @@ export function registerCreateAlertTool(server: McpServer, apiClient: MentionApi
         }
         // A 2xx status here means the API accepted the request but its body could not be read.
         if (error.status !== undefined && error.status < 300) {
-          return { content: [{ type: "text", text: probablyCreatedMessage(error.message) }] };
+          return textResult(probablyCreatedMessage(error.message));
         }
         throw error;
       }
@@ -94,7 +95,7 @@ export function registerCreateAlertTool(server: McpServer, apiClient: MentionApi
       } catch (error) {
         const id = AlertIdResponseSchema.safeParse(response).data?.alert.id;
         const reason = error instanceof Error ? error.message : String(error);
-        return { content: [{ type: "text", text: probablyCreatedMessage(reason, id) }] };
+        return textResult(probablyCreatedMessage(reason, id));
       }
 
       logInfo("Alert created", {
@@ -103,9 +104,7 @@ export function registerCreateAlertTool(server: McpServer, apiClient: MentionApi
         alertId: alert.id,
       });
 
-      return {
-        content: [{ type: "text", text: JSON.stringify(alertSettings(alert)) }],
-      };
+      return textResult(JSON.stringify(alertSettings(alert)));
     }
   );
 }

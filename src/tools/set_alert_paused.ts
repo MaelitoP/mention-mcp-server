@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { apiPath, type MentionApiClient } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import { SetAlertPausedArgsSchema } from "../types.js";
+import { textResult } from "./text_result.js";
 
 export function registerSetAlertPausedTool(server: McpServer, apiClient: MentionApiClient) {
   server.registerTool(
@@ -30,9 +31,7 @@ export function registerSetAlertPausedTool(server: McpServer, apiClient: Mention
 
       logInfo(`Alert ${state}`, { accountId, alertId: alert_id });
 
-      return {
-        content: [{ type: "text", text: `Alert ${alert_id} ${state}.` }],
-      };
+      return textResult(`Alert ${alert_id} ${state}.`);
     }
   );
 }

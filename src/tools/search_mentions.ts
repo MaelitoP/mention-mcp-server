@@ -10,6 +10,7 @@ import {
   type SearchMentionsArgs,
   SearchMentionsArgsSchema,
 } from "../types.js";
+import { textResult } from "./text_result.js";
 
 const MAX_API_LIMIT = 1000;
 
@@ -162,12 +163,10 @@ export function registerSearchMentionsTool(server: McpServer, apiClient: Mention
         mentions: mentions.map(compactMention),
         next_page: nextPage && encodePage(nextPage),
       };
-      return {
-        content: [
-          ...(notes.length > 0 ? [{ type: "text" as const, text: notes.join(" ") }] : []),
-          { type: "text" as const, text: JSON.stringify(result, omitInfinity) },
-        ],
-      };
+      return textResult(
+        ...(notes.length > 0 ? [notes.join(" ")] : []),
+        JSON.stringify(result, omitInfinity)
+      );
     }
   );
 }
