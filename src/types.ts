@@ -100,7 +100,8 @@ export const ListAlertsArgsSchema = z.object({
     .describe("The cursor of a previous list_alerts result, to get the following page"),
 });
 
-const ALERT_ID = /^(?:0|[1-9]\d{0,19})$/;
+const ALERT_ID_PATTERN = /^(?:0|[1-9]\d{0,19})$/;
+const ALERT_ID_RULE = "1 to 20 digits without a leading zero";
 
 const MAX_LOGGED_ID_LENGTH = 100;
 
@@ -116,9 +117,9 @@ export function idForLog(id: unknown): string | undefined {
   return typeof id === "object" && id !== null ? "object" : JSON.stringify(id);
 }
 
-const AlertIdParamSchema = z
+const AlertIdStringSchema = z
   .string()
-  .regex(ALERT_ID, "Expected an alert id from list_alerts: 1 to 20 digits without a leading zero");
+  .regex(ALERT_ID_PATTERN, `Expected an alert id: ${ALERT_ID_RULE}`);
 
 const CountryCodeSchema = z
   .string()
@@ -128,7 +129,7 @@ const CountryCodeSchema = z
   );
 
 export const GetAlertArgsSchema = z.object({
-  alert_id: AlertIdParamSchema.describe("The alert to retrieve: an alert id from list_alerts"),
+  alert_id: AlertIdStringSchema.describe("The alert to retrieve: an alert id from list_alerts"),
 });
 
 // Read only for display: a page or list of an unexpected shape must not fail the response.
@@ -147,7 +148,7 @@ const MonitoredPagesSchema = z
 
 export const AlertSchema = z.object({
   // So get_alert, create_alert, update_alert and list_alerts never return an alert id the others reject.
-  id: AlertIdParamSchema,
+  id: AlertIdStringSchema,
   name: z.string(),
   description: z.string().nullish(),
   color: z.string().nullish(),
@@ -203,9 +204,7 @@ export const AlertsResponseSchema = z.object({
 
 export const AlertResponseSchema = z.object({ alert: AlertSchema });
 
-export const AlertIdSchema = AlertSchema.pick({ id: true });
-
-export const AlertIdResponseSchema = z.object({ alert: AlertIdSchema });
+export const AlertIdResponseSchema = z.object({ alert: AlertSchema.pick({ id: true }) });
 
 const DEFAULT_ALERT_SOURCES = [
   "web",
@@ -310,7 +309,7 @@ export const CreateAlertArgsSchema = z
 
 export const UpdateAlertArgsSchema = z
   .object({
-    alert_id: AlertIdParamSchema.describe("The alert to update: an alert id from list_alerts"),
+    alert_id: AlertIdStringSchema.describe("The alert to update: an alert id from list_alerts"),
     name: z.string().min(1).max(255).optional().describe("New alert name (1-255 characters)"),
     description: z
       .string()
@@ -378,7 +377,7 @@ export const UpdateAlertArgsSchema = z
   );
 
 export const SetAlertPausedArgsSchema = z.object({
-  alert_id: AlertIdParamSchema.describe(
+  alert_id: AlertIdStringSchema.describe(
     "The alert to pause or resume: an alert id from list_alerts"
   ),
   paused: z.boolean().describe("true pauses the alert, false resumes it"),
@@ -452,7 +451,7 @@ function canWrapInParentheses(query: string): boolean {
 
 export const SearchMentionsArgsSchema = z
   .object({
-    alert_id: AlertIdParamSchema.describe(
+    alert_id: AlertIdStringSchema.describe(
       "The alert whose mentions to search: an alert id from list_alerts"
     ),
     from: MentionsDateTimeSchema.optional().describe(
@@ -633,7 +632,7 @@ function isOrderedScoreRange(value: string): boolean {
 export const GetAlertStatsArgsSchema = z
   .object({
     alerts: z
-      .array(AlertIdParamSchema)
+      .array(AlertIdStringSchema)
       .min(1)
       .describe("One or more alerts to fetch statistics for: alert ids from list_alerts"),
     from: StatsDateSchema.optional().describe(
@@ -738,9 +737,9 @@ function isJsonObject(value: unknown): value is Record<string, unknown> {
 // A stats entry's alert_id may be a JSON number, unlike every other alert id the Mention API sends. .int() rejects one beyond Number.MAX_SAFE_INTEGER, but not a fractional literal that JSON.parse already rounded to an integer.
 const StatsEntryAlertIdSchema = z
   .union([z.string(), z.number().int().transform(String)])
-  .pipe(AlertIdParamSchema);
+  .pipe(AlertIdStringSchema);
 
-export const StatsAlertIdsResponseSchema = z.looseObject({
+export const StatsResponseSchema = z.looseObject({
   // Not z.record: parseResponse prints the issue path, which a key schema would fill with the failing key, and z.record drops a "__proto__" key before the key check can reject it.
   stats: z
     .custom<Record<string, Record<string, unknown>>>(
@@ -748,11 +747,11 @@ export const StatsAlertIdsResponseSchema = z.looseObject({
       "Expected an object keyed by alert id"
     )
     .superRefine((stats, ctx) => {
-      const badKey = Object.keys(stats).find((key) => !ALERT_ID.test(key));
+      const badKey = Object.keys(stats).find((key) => !ALERT_ID_PATTERN.test(key));
       if (badKey !== undefined) {
         ctx.addIssue({
           code: "custom",
-          message: "Expected alert ids as keys: 1 to 20 digits without a leading zero",
+          message: `Expected alert ids as keys: ${ALERT_ID_RULE}`,
           params: { key: idForLog(badKey) },
         });
         return;
@@ -790,4 +789,4 @@ export type ListedAlert = z.infer<typeof ListedAlertSchema>;
 export type SearchMentionsArgs = z.infer<typeof SearchMentionsArgsSchema>;
 export type MentionsResponse = z.infer<typeof MentionsResponseSchema>;
 export type GetAlertStatsArgs = z.infer<typeof GetAlertStatsArgsSchema>;
-export type StatsAlertIdsResponse = z.infer<typeof StatsAlertIdsResponseSchema>;
+export type StatsResponse = z.infer<typeof StatsResponseSchema>;

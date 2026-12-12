@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import {
   apiPath,
-  type MentionAPIClient,
+  type MentionApiClient,
   MentionApiError,
   MentionApiNoResponseError,
   parseResponse,
@@ -23,7 +23,7 @@ function mayHaveBeenCreatedMessage(reason: string) {
   return `${reason}\nThe alert may have been created. Call list_alerts to check before calling create_alert again.`;
 }
 
-export function registerCreateAlertTool(server: McpServer, apiClient: MentionAPIClient) {
+export function registerCreateAlertTool(server: McpServer, apiClient: MentionApiClient) {
   server.registerTool(
     "create_alert",
     {
@@ -92,11 +92,9 @@ export function registerCreateAlertTool(server: McpServer, apiClient: MentionAPI
       try {
         alert = parseResponse(AlertResponseSchema, response, { what: "alert", endpoint }).alert;
       } catch (error) {
-        if (!(error instanceof MentionApiError)) {
-          throw error;
-        }
         const id = AlertIdResponseSchema.safeParse(response).data?.alert.id;
-        return { content: [{ type: "text", text: probablyCreatedMessage(error.message, id) }] };
+        const reason = error instanceof Error ? error.message : String(error);
+        return { content: [{ type: "text", text: probablyCreatedMessage(reason, id) }] };
       }
 
       logInfo("Alert created", {

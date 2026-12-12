@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { apiPath, errorReason, type MentionAPIClient, MentionApiError } from "../api-client.js";
+import { apiPath, errorReason, type MentionApiClient, MentionApiError } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import { type Alert, UpdateAlertArgsSchema } from "../types.js";
 import { parseRequestedAlert } from "./alert_response.js";
@@ -17,7 +17,7 @@ function updatedButUnreadableMessage(reason: string) {
   return `${reason}\nThe API accepted the update, so it was probably saved, but the updated alert could not be read; get_alert may fail on it too. Do not repeat this update.`;
 }
 
-export function registerUpdateAlertTool(server: McpServer, apiClient: MentionAPIClient) {
+export function registerUpdateAlertTool(server: McpServer, apiClient: MentionApiClient) {
   server.registerTool(
     "update_alert",
     {
@@ -85,10 +85,9 @@ export function registerUpdateAlertTool(server: McpServer, apiClient: MentionAPI
       try {
         alert = parseRequestedAlert(response, { alertId: alert_id, endpoint });
       } catch (error) {
-        if (!(error instanceof MentionApiError)) {
-          throw error;
-        }
-        const reason = messageInsteadOfAlert(response) ?? error.message;
+        const reason =
+          messageInsteadOfAlert(response) ??
+          (error instanceof Error ? error.message : String(error));
         return { content: [{ type: "text", text: updatedButUnreadableMessage(reason) }] };
       }
 

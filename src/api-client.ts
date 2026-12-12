@@ -234,13 +234,13 @@ export function errorReason(body: unknown): string | undefined {
   return reason ? capped(reason) : undefined;
 }
 
-export class MentionAPIClient {
-  private config: Config;
+export class MentionApiClient {
+  private readonly config: Config;
   private readonly apiOrigin: string;
   private readonly userAgent: string;
   private cachedAccountId: string | null = null;
   private accountCacheExpiry = 0;
-  private readonly accountCacheTTL = 5 * 60 * 1000; // 5 minutes
+  private readonly accountCacheTtl = 5 * 60 * 1000;
   private pendingAccountId: Promise<string> | null = null;
 
   constructor(config: Config, serverVersion: string) {
@@ -426,7 +426,7 @@ export class MentionAPIClient {
 
   cacheAccountId(accountId: AccountId): void {
     this.cachedAccountId = accountId;
-    this.accountCacheExpiry = Date.now() + this.accountCacheTTL;
+    this.accountCacheExpiry = Date.now() + this.accountCacheTtl;
   }
 
   private async fetchAccountId(): Promise<string> {

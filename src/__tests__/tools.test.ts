@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { Client, InMemoryTransport, ProtocolErrorCode } from "@modelcontextprotocol/client";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { afterEach, beforeEach, describe, expect, it, type Mock, onTestFinished, vi } from "vitest";
-import { MentionAPIClient } from "../api-client.js";
+import { MentionApiClient } from "../api-client.js";
 import { logError, logInfo, logWarn } from "../logger.js";
 import { createServer } from "../server.js";
 import { CreateAlertArgsSchema, UpdateAlertArgsSchema } from "../types.js";
@@ -16,7 +16,7 @@ vi.mock("../logger.js", () => ({
   logDebug: vi.fn(),
 }));
 
-async function connect(apiClient: MentionAPIClient, { readOnly = false } = {}) {
+async function connect(apiClient: MentionApiClient, { readOnly = false } = {}) {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test-client", version: "1.0.0" });
   await Promise.all([
@@ -28,7 +28,7 @@ async function connect(apiClient: MentionAPIClient, { readOnly = false } = {}) {
 
 async function connectWithFetch(fetchImpl: typeof fetch) {
   vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockImplementation(fetchImpl));
-  const apiClient = new MentionAPIClient(
+  const apiClient = new MentionApiClient(
     {
       apiKey: "test-api-key",
       apiBaseUrl: "https://api.test.com",
@@ -80,9 +80,9 @@ const defaultSources = [
 describe("MCP server", () => {
   let client: Client;
   let mockApiClient: {
-    getAccountId: Mock<MentionAPIClient["getAccountId"]>;
-    cacheAccountId: Mock<MentionAPIClient["cacheAccountId"]>;
-    makeRequest: Mock<MentionAPIClient["makeRequest"]>;
+    getAccountId: Mock<MentionApiClient["getAccountId"]>;
+    cacheAccountId: Mock<MentionApiClient["cacheAccountId"]>;
+    makeRequest: Mock<MentionApiClient["makeRequest"]>;
   };
 
   const callTool = (name: string, args: Record<string, unknown>) =>
@@ -95,7 +95,7 @@ describe("MCP server", () => {
       cacheAccountId: vi.fn(),
       makeRequest: vi.fn(),
     };
-    client = await connect(mockApiClient as unknown as MentionAPIClient);
+    client = await connect(mockApiClient as unknown as MentionApiClient);
   });
 
   afterEach(async () => {
@@ -122,7 +122,7 @@ describe("MCP server", () => {
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const handle = serveStdio(
       () =>
-        createServer(mockApiClient as unknown as MentionAPIClient, "1.0.0", { readOnly: false }),
+        createServer(mockApiClient as unknown as MentionApiClient, "1.0.0", { readOnly: false }),
       { transport: serverTransport }
     );
     onTestFinished(() => handle.close());
@@ -302,7 +302,7 @@ describe("MCP server", () => {
 
   describe("read-only mode", () => {
     async function connectReadOnly() {
-      const readOnlyClient = await connect(mockApiClient as unknown as MentionAPIClient, {
+      const readOnlyClient = await connect(mockApiClient as unknown as MentionApiClient, {
         readOnly: true,
       });
       onTestFinished(() => readOnlyClient.close());
@@ -2175,7 +2175,7 @@ describe("MCP server", () => {
       {
         name: "only an alert_id of the wrong form",
         args: { alert_id: "stats" },
-        error: `alert_id: Expected an alert id from list_alerts: 1 to 20 digits without a leading zero, ${noChange}`,
+        error: `alert_id: Expected an alert id: 1 to 20 digits without a leading zero, ${noChange}`,
       },
       {
         name: "an empty included_keywords",
@@ -3562,7 +3562,7 @@ describe("MCP server", () => {
         onTestFinished(() => {
           mentionApi.close();
         });
-        const apiClient = new MentionAPIClient(
+        const apiClient = new MentionApiClient(
           {
             apiKey: "test-api-key",
             apiBaseUrl: `http://127.0.0.1:${(mentionApi.address() as AddressInfo).port}`,
@@ -3685,7 +3685,7 @@ describe("MCP server", () => {
 
       expect(result).toEqual(
         errorResult(
-          `Input validation error: Invalid arguments for tool ${tool}: ${param}: Expected an alert id from list_alerts: 1 to 20 digits without a leading zero`
+          `Input validation error: Invalid arguments for tool ${tool}: ${param}: Expected an alert id: 1 to 20 digits without a leading zero`
         )
       );
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
@@ -3894,7 +3894,7 @@ describe("MCP server", () => {
     });
 
     it("should name only tools and parameter values the read-only server lists", async () => {
-      const readOnlyClient = await connect(mockApiClient as unknown as MentionAPIClient, {
+      const readOnlyClient = await connect(mockApiClient as unknown as MentionApiClient, {
         readOnly: true,
       });
       onTestFinished(() => readOnlyClient.close());

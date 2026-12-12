@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { apiPath, type MentionAPIClient, parseResponse } from "../api-client.js";
+import { apiPath, type MentionApiClient, parseResponse } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import {
   type MentionsResponse,
@@ -96,7 +96,7 @@ function compactMention(mention: Mention) {
   };
 }
 
-export function registerSearchMentionsTool(server: McpServer, apiClient: MentionAPIClient) {
+export function registerSearchMentionsTool(server: McpServer, apiClient: MentionApiClient) {
   server.registerTool(
     "search_mentions",
     {

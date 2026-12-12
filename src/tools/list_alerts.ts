@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import {
   apiPath,
-  type MentionAPIClient,
+  type MentionApiClient,
   MentionApiError,
   parseResponse,
   safeParseAbortEarly,
@@ -9,7 +9,6 @@ import {
 } from "../api-client.js";
 import { logInfo, logWarn } from "../logger.js";
 import {
-  AlertIdSchema,
   AlertsResponseSchema,
   idForLog,
   ListAlertsArgsSchema,
@@ -71,12 +70,12 @@ function parseAlerts(items: unknown[]) {
     if (named.length === MAX_NAMED_LEFT_OUT_ALERTS) {
       continue;
     }
-    const id = AlertIdSchema.safeParse(item).data?.id;
+    const rawId = typeof item === "object" && item !== null && "id" in item ? item.id : undefined;
+    const id = ListedAlertSchema.shape.id.safeParse(rawId).data;
     const label =
       id === undefined
         ? `the alert at position ${index + 1} on this page of the Mention API response`
         : `alert ${id}`;
-    const rawId = typeof item === "object" && item !== null && "id" in item ? item.id : undefined;
     logWarn("Unexpected alert in a Mention API alert list", result.error.issues, {
       alert: label,
       id: idForLog(rawId),
@@ -91,7 +90,7 @@ function parseAlerts(items: unknown[]) {
 }
 
 async function fetchAlerts(
-  apiClient: MentionAPIClient,
+  apiClient: MentionApiClient,
   endpoint: string,
   { cursor, signal }: { cursor: string | undefined; signal: AbortSignal }
 ) {
@@ -108,7 +107,7 @@ async function fetchAlerts(
   }
 }
 
-export function registerListAlertsTool(server: McpServer, apiClient: MentionAPIClient) {
+export function registerListAlertsTool(server: McpServer, apiClient: MentionApiClient) {
   server.registerTool(
     "list_alerts",
     {

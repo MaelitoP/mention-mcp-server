@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { apiPath, type MentionAPIClient, MentionApiError, parseResponse } from "../api-client.js";
+import { apiPath, type MentionApiClient, MentionApiError, parseResponse } from "../api-client.js";
 import { logError, logInfo } from "../logger.js";
 import {
   type GetAlertStatsArgs,
@@ -7,8 +7,8 @@ import {
   MentionsPerIntervalSchema,
   omitInfinity,
   PerIntervalSeriesSchema,
-  type StatsAlertIdsResponse,
-  StatsAlertIdsResponseSchema,
+  type StatsResponse,
+  StatsResponseSchema,
 } from "../types.js";
 
 function todayIn(timeZone: string): string {
@@ -59,10 +59,7 @@ function withoutDay<T>(buckets: Record<string, T>, day: string): Record<string, 
 // P1W and P1M answers end every series with an empty bucket on the range's last day, which the API
 // counts in the avg and min of mentions_per_interval. It is dropped from every series when that
 // day's mentions count is 0.
-function withoutRangeEndBucket(
-  response: StatsAlertIdsResponse,
-  rangeEnd: string
-): StatsAlertIdsResponse {
+function withoutRangeEndBucket(response: StatsResponse, rangeEnd: string): StatsResponse {
   const copy = {
     ...response,
     stats: Object.fromEntries(
@@ -95,7 +92,7 @@ function parseRequestedStats(
   { alerts, endpoint, partial }: { alerts: readonly string[]; endpoint: string; partial: boolean }
 ) {
   const context = { what: "stats response", endpoint, partial };
-  const response = parseResponse(StatsAlertIdsResponseSchema, data, context);
+  const response = parseResponse(StatsResponseSchema, data, context);
   // The schema has rejected any key that is not an alert id, so the error can name this one.
   const unrequestedAlertId = Object.keys(response.stats).find((key) => !alerts.includes(key));
   if (unrequestedAlertId !== undefined) {
@@ -117,7 +114,7 @@ function parseRequestedStats(
   return response;
 }
 
-export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionAPIClient) {
+export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionApiClient) {
   server.registerTool(
     "get_alert_stats",
     {
