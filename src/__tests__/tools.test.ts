@@ -2391,6 +2391,12 @@ describe("MCP server", () => {
         "tag: Expected a tag without control characters (such as a tab or line break)",
       ],
       [{ next_page: "token", sort: "direct_reach" }, "next_page cannot be combined with sort"],
+      [{ from: "2026-11-02", to: "2026-11-01" }, "from must be before to"],
+      [{ from: "2026-11-01T07:30:00Z", to: "2026-11-01T08:00:00+01:00" }, "from must be before to"],
+      [
+        { from: "2026-11-31", to: "2026-11-15" },
+        "from: Expected a date that exists in the calendar, with a month from 01 to 12 and a day within that month",
+      ],
     ])("should reject %j", async (args, message) => {
       const result = await callTool("search_mentions", { alert_id: "2000001", ...args });
 
@@ -2727,6 +2733,27 @@ describe("MCP server", () => {
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
 
+    it.each([
+      [{ from: "2026-11-10T12:00:00", to: "2026-11-10T08:00:00" }, "from cannot be after to"],
+      [
+        { from: "2026-11-31T08:00:00", to: "2026-11-15" },
+        "from: Expected a date that exists in the calendar, with a month from 01 to 12 and a day within that month",
+      ],
+    ])("should reject %j", async (args, message) => {
+      const result = await callTool("get_alert_stats", {
+        alerts: ["2000123"],
+        interval: "P1D",
+        ...args,
+      });
+
+      expect(result).toEqual(
+        errorResult(
+          `Input validation error: Invalid arguments for tool get_alert_stats: ${message}`
+        )
+      );
+      expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
+    });
+
     it("should reject a call without interval", async () => {
       const result = await callTool("get_alert_stats", { alerts: ["2000123"] });
 
@@ -2768,7 +2795,7 @@ describe("MCP server", () => {
         to: "2026-11-26",
         extraQuery: [["timezone", "Europe/Berlin"]],
       },
-      { args: { from: "2026-11-01" }, from: "2026-11-01", to: "2026-11-25", extraQuery: [] },
+      { args: { from: "2026-11-25" }, from: "2026-11-25", to: "2026-11-25", extraQuery: [] },
       { args: { to: "2026-11-20" }, from: "2026-11-14", to: "2026-11-20", extraQuery: [] },
       {
         args: { to: "2026-11-26", timezone: "Europe/Berlin" },
@@ -2798,12 +2825,13 @@ describe("MCP server", () => {
     });
 
     it.each([
-      { args: { to: "2026-11-26" }, today: "2026-11-25 in UTC" },
+      { args: { to: "2026-11-26" }, error: "to cannot be after today, 2026-11-25 in UTC" },
       {
         args: { to: "2026-11-27T00:00:00", timezone: "Europe/Berlin" },
-        today: "2026-11-26 in Europe/Berlin",
+        error: "to cannot be after today, 2026-11-26 in Europe/Berlin",
       },
-    ])("should reject a to after today with $args", async ({ args, today }) => {
+      { args: { from: "2026-11-26" }, error: "from cannot be after today, 2026-11-25 in UTC" },
+    ])("should reject a from or to after today with $args", async ({ args, error }) => {
       vi.useFakeTimers({ toFake: ["Date"] });
       onTestFinished(() => {
         vi.useRealTimers();
@@ -2816,7 +2844,7 @@ describe("MCP server", () => {
         ...args,
       });
 
-      expect(result).toEqual(errorResult(`to cannot be after today, ${today}`));
+      expect(result).toEqual(errorResult(error));
       expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });

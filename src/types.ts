@@ -414,7 +414,7 @@ function mentionsDateTime(dayOffsetIfDateOnly: 0 | 1) {
         "Expected a date (2026-11-01) or a date-time with Z or an offset (2026-11-01T08:00:00+01:00)",
       abort: true,
     })
-    .refine(startsWithCalendarDate, NOT_A_CALENDAR_DATE)
+    .refine(startsWithCalendarDate, { error: NOT_A_CALENDAR_DATE, abort: true })
     .transform((value) =>
       value.length === 10
         ? new Date(Date.parse(value) + dayOffsetIfDateOnly * 86_400_000).toISOString()
@@ -557,6 +557,13 @@ export const SearchMentionsArgsSchema = z
         "q cannot be combined with tag when its parentheses or quotes are unbalanced or it ends with a lone \\"
       );
     }
+    if (
+      filters.from !== undefined &&
+      filters.to !== undefined &&
+      Date.parse(filters.from) >= Date.parse(filters.to)
+    ) {
+      ctx.addIssue("from must be before to");
+    }
   });
 
 // JSON.parse reads a number beyond the double range, such as 1e400, as ±Infinity, which
@@ -602,7 +609,7 @@ function statsDateTime(timeIfDateOnly: "00:00:00" | "23:59:59") {
         "Expected a date (2026-11-01) or a date-time (2026-11-01T08:00:00), optionally ending in Z",
       abort: true,
     })
-    .refine(startsWithCalendarDate, NOT_A_CALENDAR_DATE)
+    .refine(startsWithCalendarDate, { error: NOT_A_CALENDAR_DATE, abort: true })
     .transform((value) => `${value.slice(0, 10)}T${value.slice(11, 19) || timeIfDateOnly}.0`);
 }
 
@@ -617,96 +624,106 @@ function isTimeZone(value: string): boolean {
   }
 }
 
-export const GetAlertStatsArgsSchema = z.object({
-  alerts: z
-    .array(AlertIdParamSchema)
-    .min(1)
-    .describe("One or more alerts to fetch statistics for: alert ids from list_alerts"),
-  from: statsDateTime("00:00:00")
-    .optional()
-    .describe(
-      "First day to include, in timezone, e.g. 2026-11-01. Defaults to 6 days before to, so the range is 7 days. Any time of day, fractional seconds or trailing Z is ignored."
-    ),
-  to: statsDateTime("23:59:59")
-    .optional()
-    .describe(
-      "Last day to include, in timezone, e.g. 2026-11-30 to end on 30 November, not 2026-12-01. Defaults to, and cannot be after, today in timezone. Any time of day, fractional seconds or trailing Z is ignored."
-    ),
-  timezone: z
-    .string()
-    .refine(
-      isTimeZone,
-      "Expected UTC or an IANA Area/Location name such as Europe/Berlin; abbreviations such as CEST or PST and offsets such as +01:00 are not accepted"
-    )
-    .optional()
-    .describe(
-      "Timezone of from, to and today, in which buckets also start: UTC or an IANA Area/Location name such as 'Europe/Berlin'. Abbreviations such as 'CEST' or 'PST' and offsets such as '+01:00' are not accepted. Defaults to UTC."
-    ),
-  interval: z
-    .enum(["P1D", "P1W", "P1M"])
-    .describe(
-      "Bucket size: P1D (day), P1W (week, Monday to Sunday) or P1M (month). P1W and P1M widen the range to whole weeks or whole months."
-    ),
-  favorite: z
-    .boolean()
-    .optional()
-    .describe(
-      "true returns statistics on favorite mentions only. false or leaving it out covers every mention."
-    ),
-  tones: z
-    .array(z.number().int().min(-1).max(1))
-    .optional()
-    .describe("Filter stats by tone: -1 (negative), 0 (neutral), 1 (positive)"),
-  languages: z.array(WellFormedStringSchema).optional().describe("Filter stats by language codes"),
-  sources: z
-    .array(WellFormedStringSchema)
-    .optional()
-    .describe("Filter stats by source types (e.g., 'twitter', 'web', 'news')"),
-  countries: z
-    .array(CountryCodeSchema)
-    .optional()
-    .describe(
-      "Filter stats by these countries (ISO 3166-1 alpha-2 codes in capitals, such as US or FR)"
-    ),
-  tags: z.array(WellFormedStringSchema).optional().describe("Filter stats by specific tags"),
-  week_day_stats: z
-    .boolean()
-    .optional()
-    .describe(
-      "true adds week_days_total: the mentions on each weekday of the range, from 1 (Monday) to 7 (Sunday)."
-    ),
-  country_stats: z
-    .union([z.boolean(), z.number().int().min(0).max(100)])
-    .optional()
-    .describe(
-      "Number of top countries to add as countries_total and country_states_total (mentions per country, and per region within it); true means 10, false 0"
-    ),
-  influencers: z
-    .boolean()
-    .optional()
-    .describe(
-      "true adds influencers: the top 10 web and Twitter authors of each alert, with their score"
-    ),
-  tones_per_interval_stats: z
-    .boolean()
-    .optional()
-    .describe(
-      "true replaces tones_total with tones_per_interval: the mentions per tone (-1 negative, 0 neutral, 1 positive) in each interval"
-    ),
-  reach_per_interval_stats: z
-    .boolean()
-    .optional()
-    .describe(
-      "true adds direct_reach_per_interval, cumulative_reach_per_interval and domain_reach_per_interval: the sum, max and average reach of the mentions in each interval"
-    ),
-  "author_influence.score": z
-    .string()
-    .regex(/^(\d+)?:(\d+)?$/)
-    .optional()
-    .describe(
-      "Filter by author influence score range. Format: 'min:max' (e.g., '50:100', ':90', '30:')"
-    ),
-});
+export const GetAlertStatsArgsSchema = z
+  .object({
+    alerts: z
+      .array(AlertIdParamSchema)
+      .min(1)
+      .describe("One or more alerts to fetch statistics for: alert ids from list_alerts"),
+    from: statsDateTime("00:00:00")
+      .optional()
+      .describe(
+        "First day to include, in timezone, e.g. 2026-11-01. Defaults to 6 days before to, so the range is 7 days. Any time of day, fractional seconds or trailing Z is ignored."
+      ),
+    to: statsDateTime("23:59:59")
+      .optional()
+      .describe(
+        "Last day to include, in timezone, e.g. 2026-11-30 to end on 30 November, not 2026-12-01. Defaults to, and cannot be after, today in timezone. Any time of day, fractional seconds or trailing Z is ignored."
+      ),
+    timezone: z
+      .string()
+      .refine(
+        isTimeZone,
+        "Expected UTC or an IANA Area/Location name such as Europe/Berlin; abbreviations such as CEST or PST and offsets such as +01:00 are not accepted"
+      )
+      .optional()
+      .describe(
+        "Timezone of from, to and today, in which buckets also start: UTC or an IANA Area/Location name such as 'Europe/Berlin'. Abbreviations such as 'CEST' or 'PST' and offsets such as '+01:00' are not accepted. Defaults to UTC."
+      ),
+    interval: z
+      .enum(["P1D", "P1W", "P1M"])
+      .describe(
+        "Bucket size: P1D (day), P1W (week, Monday to Sunday) or P1M (month). P1W and P1M widen the range to whole weeks or whole months."
+      ),
+    favorite: z
+      .boolean()
+      .optional()
+      .describe(
+        "true returns statistics on favorite mentions only. false or leaving it out covers every mention."
+      ),
+    tones: z
+      .array(z.number().int().min(-1).max(1))
+      .optional()
+      .describe("Filter stats by tone: -1 (negative), 0 (neutral), 1 (positive)"),
+    languages: z
+      .array(WellFormedStringSchema)
+      .optional()
+      .describe("Filter stats by language codes"),
+    sources: z
+      .array(WellFormedStringSchema)
+      .optional()
+      .describe("Filter stats by source types (e.g., 'twitter', 'web', 'news')"),
+    countries: z
+      .array(CountryCodeSchema)
+      .optional()
+      .describe(
+        "Filter stats by these countries (ISO 3166-1 alpha-2 codes in capitals, such as US or FR)"
+      ),
+    tags: z.array(WellFormedStringSchema).optional().describe("Filter stats by specific tags"),
+    week_day_stats: z
+      .boolean()
+      .optional()
+      .describe(
+        "true adds week_days_total: the mentions on each weekday of the range, from 1 (Monday) to 7 (Sunday)."
+      ),
+    country_stats: z
+      .union([z.boolean(), z.number().int().min(0).max(100)])
+      .optional()
+      .describe(
+        "Number of top countries to add as countries_total and country_states_total (mentions per country, and per region within it); true means 10, false 0"
+      ),
+    influencers: z
+      .boolean()
+      .optional()
+      .describe(
+        "true adds influencers: the top 10 web and Twitter authors of each alert, with their score"
+      ),
+    tones_per_interval_stats: z
+      .boolean()
+      .optional()
+      .describe(
+        "true replaces tones_total with tones_per_interval: the mentions per tone (-1 negative, 0 neutral, 1 positive) in each interval"
+      ),
+    reach_per_interval_stats: z
+      .boolean()
+      .optional()
+      .describe(
+        "true adds direct_reach_per_interval, cumulative_reach_per_interval and domain_reach_per_interval: the sum, max and average reach of the mentions in each interval"
+      ),
+    "author_influence.score": z
+      .string()
+      .regex(/^(\d+)?:(\d+)?$/)
+      .optional()
+      .describe(
+        "Filter by author influence score range. Format: 'min:max' (e.g., '50:100', ':90', '30:')"
+      ),
+  })
+  .superRefine(({ from, to }, ctx) => {
+    // Both are YYYY-MM-DDTHH:MM:SS.0 wall-clock times in timezone, so their string order is their time order.
+    if (from !== undefined && to !== undefined && from > to) {
+      ctx.addIssue("from cannot be after to");
+    }
+  });
 
 function isJsonObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
