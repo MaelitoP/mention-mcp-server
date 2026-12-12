@@ -406,23 +406,22 @@ function startsWithCalendarDate(value: string): boolean {
 const NOT_A_CALENDAR_DATE =
   "Expected a date that exists in the calendar, with a month from 01 to 12 and a day within that month";
 
-function mentionsDateTime(dayOffsetIfDateOnly: 0 | 1) {
-  return z
-    .string()
-    .regex(
-      /^[12]\d{3}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d))?$/,
-      {
-        error:
-          "Expected a date (2026-11-01) or a date-time with Z or an offset (2026-11-01T08:00:00+01:00), in the years 1000 to 2999, with a time from 00:00:00 to 23:59:59 and an offset from -23:59 to +23:59",
-        abort: true,
-      }
-    )
-    .refine(startsWithCalendarDate, { error: NOT_A_CALENDAR_DATE, abort: true })
-    .transform((value) =>
-      value.length === 10
-        ? new Date(Date.parse(value) + dayOffsetIfDateOnly * 86_400_000).toISOString()
-        : value
-    );
+const MentionsDateTimeSchema = z
+  .string()
+  .regex(
+    /^[12]\d{3}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d))?$/,
+    {
+      error:
+        "Expected a date (2026-11-01) or a date-time with Z or an offset (2026-11-01T08:00:00+01:00), in the years 1000 to 2999, with a time from 00:00:00 to 23:59:59 and an offset from -23:59 to +23:59",
+      abort: true,
+    }
+  )
+  .refine(startsWithCalendarDate, { error: NOT_A_CALENDAR_DATE, abort: true });
+
+export function mentionsDateTime(value: string, dayOffsetIfDateOnly: 0 | 1): string {
+  return value.length === 10
+    ? new Date(Date.parse(value) + dayOffsetIfDateOnly * 86_400_000).toISOString()
+    : value;
 }
 
 const EXCLUSIVE_MENTION_FILTERS = [
@@ -455,16 +454,12 @@ export const SearchMentionsArgsSchema = z
     alert_id: AlertIdParamSchema.describe(
       "The alert whose mentions to search: an alert id from list_alerts"
     ),
-    from: mentionsDateTime(0)
-      .optional()
-      .describe(
-        "First day to include (2026-11-01, from 00:00 UTC), or a date-time with Z or an offset (2026-11-01T08:00:00+01:00) at or after which mentions were published"
-      ),
-    to: mentionsDateTime(1)
-      .optional()
-      .describe(
-        "Last day to include (2026-11-30, until 24:00 UTC), or a date-time with Z or an offset before which mentions were published"
-      ),
+    from: MentionsDateTimeSchema.optional().describe(
+      "First day to include (2026-11-01, from 00:00 UTC), or a date-time with Z or an offset (2026-11-01T08:00:00+01:00) at or after which mentions were published"
+    ),
+    to: MentionsDateTimeSchema.optional().describe(
+      "Last day to include (2026-11-30, until 24:00 UTC), or a date-time with Z or an offset before which mentions were published"
+    ),
     tone: z
       .array(z.number().int().min(-1).max(1))
       .optional()
@@ -563,7 +558,7 @@ export const SearchMentionsArgsSchema = z
     if (
       filters.from !== undefined &&
       filters.to !== undefined &&
-      Date.parse(filters.from) >= Date.parse(filters.to)
+      Date.parse(mentionsDateTime(filters.from, 0)) >= Date.parse(mentionsDateTime(filters.to, 1))
     ) {
       ctx.addIssue("from must be before to");
     }
@@ -603,18 +598,14 @@ export const MentionsResponseSchema = z.object({
   _links: z.object({ more: z.object({ href: z.string() }).nullish() }).nullish(),
 });
 
-// The stats endpoint rejects a Z, an offset, or a date-time without fractional seconds.
-function statsDateTime(time: "00:00:00" | "23:59:59") {
-  return z
-    .string()
-    .regex(/^[12]\d{3}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?Z?)?$/, {
-      error:
-        "Expected a date (2026-11-01) or a date-time (2026-11-01T08:00:00), optionally ending in Z, in the years 1000 to 2999, with a time from 00:00:00 to 23:59:59",
-      abort: true,
-    })
-    .refine(startsWithCalendarDate, { error: NOT_A_CALENDAR_DATE, abort: true })
-    .transform((value) => `${value.slice(0, 10)}T${time}.0`);
-}
+const StatsDateSchema = z
+  .string()
+  .regex(/^[12]\d{3}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?Z?)?$/, {
+    error:
+      "Expected a date (2026-11-01) or a date-time (2026-11-01T08:00:00), optionally ending in Z, in the years 1000 to 2999, with a time from 00:00:00 to 23:59:59",
+    abort: true,
+  })
+  .refine(startsWithCalendarDate, { error: NOT_A_CALENDAR_DATE, abort: true });
 
 // Intl alone also accepts abbreviations such as PST, offsets such as +01:00 and any letter case.
 function isTimeZone(value: string): boolean {
@@ -633,16 +624,12 @@ export const GetAlertStatsArgsSchema = z
       .array(AlertIdParamSchema)
       .min(1)
       .describe("One or more alerts to fetch statistics for: alert ids from list_alerts"),
-    from: statsDateTime("00:00:00")
-      .optional()
-      .describe(
-        "First day to include, in timezone, e.g. 2026-11-01. Defaults to 6 days before to, so the range is 7 days. Any time of day, fractional seconds or trailing Z is ignored."
-      ),
-    to: statsDateTime("23:59:59")
-      .optional()
-      .describe(
-        "Last day to include, in timezone, e.g. 2026-11-30 to end on 30 November, not 2026-12-01. Defaults to, and cannot be after, today in timezone. Any time of day, fractional seconds or trailing Z is ignored."
-      ),
+    from: StatsDateSchema.optional().describe(
+      "First day to include, in timezone, e.g. 2026-11-01. Defaults to 6 days before to, so the range is 7 days. Any time of day, fractional seconds or trailing Z is ignored."
+    ),
+    to: StatsDateSchema.optional().describe(
+      "Last day to include, in timezone, e.g. 2026-11-30 to end on 30 November, not 2026-12-01. Defaults to, and cannot be after, today in timezone. Any time of day, fractional seconds or trailing Z is ignored."
+    ),
     timezone: z
       .string()
       .refine(
@@ -722,8 +709,7 @@ export const GetAlertStatsArgsSchema = z
       ),
   })
   .superRefine(({ from, to }, ctx) => {
-    // from is its day's 00:00:00 and to its day's 23:59:59, so from > to only when from's day is after to's.
-    if (from !== undefined && to !== undefined && from > to) {
+    if (from !== undefined && to !== undefined && from.slice(0, 10) > to.slice(0, 10)) {
       ctx.addIssue("from cannot be after to");
     }
   });

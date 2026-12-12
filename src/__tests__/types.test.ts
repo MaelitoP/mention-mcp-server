@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import * as types from "../types.js";
 import {
   AppDataResponseSchema,
   CreateAlertArgsSchema,
@@ -119,6 +121,13 @@ describe("Schema Validation", () => {
     expect(() => schema.parse({ ...args, countries })).not.toThrow();
     expect(() => schema.parse({ ...args, countries: [...countries, "PT"] })).toThrow();
   });
+
+  it.each(Object.entries(types).filter(([name]) => name.endsWith("ArgsSchema")))(
+    "should convert %s to JSON Schema in the default output mode",
+    (_name, schema) => {
+      expect(() => z.toJSONSchema(schema as z.ZodType)).not.toThrow();
+    }
+  );
 
   describe("AppDataResponseSchema", () => {
     it("should validate app data response", () => {
