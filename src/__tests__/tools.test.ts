@@ -3280,7 +3280,13 @@ describe("MCP server", () => {
       { args: { timezone: "europe/berlin" } },
       { args: { timezone: "Europe/berlin" } },
       { args: { timezone: "EUROPE/BERLIN" } },
-    ])("should reject timezone with $args", async ({ args }) => {
+      { args: { timezone: "Europe/BERLIN" } },
+      { args: { timezone: "Asia/kolkata" } },
+      { args: { timezone: "Europe/kyiv" } },
+      { args: { timezone: "Etc/utc" } },
+      { args: { timezone: "America/argentina/Buenos_Aires" } },
+      { args: { timezone: "America/Argentina/buenos_aires" } },
+    ])("should reject timezone $args.timezone with $args", async ({ args }) => {
       const result = await callTool("get_alert_stats", {
         alerts: ["2000123"],
         interval: "P1D",
@@ -3289,7 +3295,7 @@ describe("MCP server", () => {
 
       expect(result).toEqual(
         errorResult(
-          "Input validation error: Invalid arguments for tool get_alert_stats: timezone: Expected UTC or an IANA Area/Location name such as Europe/Berlin; abbreviations such as CEST or PST and offsets such as +01:00 are not accepted"
+          "Input validation error: Invalid arguments for tool get_alert_stats: timezone: Expected UTC or an IANA Area/Location name in its exact letter case, such as Europe/Berlin, not Europe/berlin; abbreviations such as CEST or PST and offsets such as +01:00 are not accepted"
         )
       );
       expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
@@ -3367,6 +3373,18 @@ describe("MCP server", () => {
         from: "2026-11-20",
         to: "2026-11-26",
         extraQuery: [["timezone", "Asia/Kolkata"]],
+      },
+      {
+        args: { timezone: "Europe/Kyiv" },
+        from: "2026-11-20",
+        to: "2026-11-26",
+        extraQuery: [["timezone", "Europe/Kyiv"]],
+      },
+      {
+        args: { timezone: "Australia/NSW" },
+        from: "2026-11-20",
+        to: "2026-11-26",
+        extraQuery: [["timezone", "Australia/NSW"]],
       },
       {
         args: { timezone: "Europe/Berlin" },
