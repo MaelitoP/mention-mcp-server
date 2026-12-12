@@ -24,6 +24,8 @@ npm install
 | `npm run check:fix` | Apply Biome's safe lint fixes, formatting and import order |
 | `npm run ci` | `check`, `build` and `test:run`, as CI runs them |
 
+The tests of the built entry point run `dist/index.js`, so rebuild with `npm run build` after changing `src`, or run `npm run ci`, which builds first. They are skipped when `dist` does not exist, except in CI, where they fail.
+
 To try a local build in an MCP client, run `npm run build` and point the client at `node` with the absolute path of `dist/index.js` as argument, instead of `npx`.
 
 The CI workflow (`.github/workflows/ci.yml`) runs `npm ci` and `npm run ci` on every pull request to `main` and every push to `main`, then checks that `dist/index.js` exists and that the package would not contain tests, type declarations or source maps.
