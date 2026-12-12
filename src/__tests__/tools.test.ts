@@ -2140,6 +2140,8 @@ describe("MCP server", () => {
       [{ q: "launch\\", tag: "launch" }, unbalancedQError],
       [{ q: "" }, "q: Expected a query with a character other than whitespace"],
       [{ q: " \t\n\u3000" }, "q: Expected a query with a character other than whitespace"],
+      [{ tag: "" }, "tag: Expected a tag with a character other than whitespace"],
+      [{ tag: " \u3000" }, "tag: Expected a tag with a character other than whitespace"],
       [
         { tag: "launch\tday" },
         "tag: Expected a tag without control characters (such as a tab or line break)",

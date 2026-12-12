@@ -488,9 +488,9 @@ export const SearchMentionsArgsSchema = z
     q: WellFormedStringSchema.regex(/\S/, "Expected a query with a character other than whitespace")
       .optional()
       .describe(
-        "Search query, e.g. 'tone:(neutral OR positive) language:en' or 'published_at:[2026-11-01 TO 2026-11-30]'. A clause cannot mix AND and OR: add parentheses, as in '(a OR b) AND c'. Cannot be combined with unread or tone. With tag, its parentheses and quotes must be balanced."
+        "Search query, e.g. 'tone:(neutral OR positive) language:en' or 'published_at:[2026-11-01 TO 2026-11-30]'. Fields: language:, country:, tone:, published_at:, tags:, source:, source_name:, title:, body: and url:. The create_alert selectors lang:, source_country:, source_username:, influence:, twitter_followers: and has: do not apply here and match no mention. A clause cannot mix AND and OR: add parentheses, as in '(a OR b) AND c'. Cannot be combined with unread or tone. With tag, its parentheses and quotes must be balanced."
       ),
-    tag: WellFormedStringSchema.min(1)
+    tag: WellFormedStringSchema.regex(/\S/, "Expected a tag with a character other than whitespace")
       .regex(
         /^\P{Cc}*$/u,
         "Expected a tag without control characters (such as a tab or line break)"
