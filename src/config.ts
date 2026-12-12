@@ -56,7 +56,13 @@ function parseApiBaseUrl(value: string): string {
   if (/[?#]/.test(value)) {
     throw new Error("MENTION_API_BASE_URL must not have a query or fragment (? or #)");
   }
-  return value;
+  // url.pathname has . and .. segments resolved already; the parser reads %2e as . and \ as /.
+  if (/[/\\](?:\.|%2e){1,2}(?=[/\\]|$)/i.test(value)) {
+    throw new Error(
+      'MENTION_API_BASE_URL must not have a "." or ".." path segment (also when written with %2e)'
+    );
+  }
+  return value.replace(/(?<![/\\])[/\\]+$/, "");
 }
 
 export function loadConfig(): Config {
