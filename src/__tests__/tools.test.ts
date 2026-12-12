@@ -149,6 +149,9 @@ describe("MCP server", () => {
   });
 
   describe("tools/list", () => {
+    const matching = (value: string) =>
+      expect.toSatisfy((pattern: string) => new RegExp(pattern).test(value));
+
     it("should list all tools", async () => {
       const { tools } = await client.listTools();
 
@@ -216,8 +219,6 @@ describe("MCP server", () => {
     it("should publish search_mentions from and to patterns that reject T24:00:00 and more than 3 fractional digits", async () => {
       const { tools } = await client.listTools();
       const searchMentions = tools.find((t) => t.name === "search_mentions");
-      const matching = (value: string) =>
-        expect.toSatisfy((pattern: string) => new RegExp(pattern).test(value));
 
       for (const param of ["from", "to"]) {
         const path = `properties.${param}.pattern`;
@@ -235,6 +236,23 @@ describe("MCP server", () => {
         );
       }
     });
+
+    it.each([
+      { name: "get_alert", path: "properties.alert_id.pattern" },
+      { name: "update_alert", path: "properties.alert_id.pattern" },
+      { name: "set_alert_paused", path: "properties.alert_id.pattern" },
+      { name: "search_mentions", path: "properties.alert_id.pattern" },
+      { name: "get_alert_stats", path: "properties.alerts.items.pattern" },
+    ])(
+      "should publish an alert id pattern on $name that rejects a leading zero",
+      async ({ name, path }) => {
+        const { tools } = await client.listTools();
+        const tool = tools.find((t) => t.name === name);
+
+        expect(tool?.inputSchema).toHaveProperty(path, matching("2000123"));
+        expect(tool?.inputSchema).not.toHaveProperty(path, matching("02000123"));
+      }
+    );
 
     it.each([
       { name: "create_alert", schema: CreateAlertArgsSchema },
@@ -545,6 +563,15 @@ describe("MCP server", () => {
         tool: "get_alert",
         args: { alert_id: alert.id },
         response: { alert: { ...alert, id: "stats" } },
+        error: "The Mention API returned an unexpected alert (alert.id)",
+        what: "alert",
+        endpoint: "/accounts/test-account/alerts/2000001",
+      },
+      {
+        name: "an id with a leading zero as the alert id of get_alert",
+        tool: "get_alert",
+        args: { alert_id: alert.id },
+        response: { alert: { ...alert, id: `0${alert.id}` } },
         error: "The Mention API returned an unexpected alert (alert.id)",
         what: "alert",
         endpoint: "/accounts/test-account/alerts/2000001",
@@ -1978,6 +2005,11 @@ describe("MCP server", () => {
       {
         name: "an alert whose id lists two ids",
         body: JSON.stringify({ alert: { ...basicAlert, id: "4, alert 6" } }),
+        text: `The Mention API returned an unexpected alert (alert.id)\nThe alert was probably created anyway. ${retryWarning}`,
+      },
+      {
+        name: "an alert whose id has a leading zero",
+        body: JSON.stringify({ alert: { ...basicAlert, id: `0${basicAlert.id}` } }),
         text: `The Mention API returned an unexpected alert (alert.id)\nThe alert was probably created anyway. ${retryWarning}`,
       },
       {
