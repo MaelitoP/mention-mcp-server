@@ -467,6 +467,42 @@ describe("MCP server", () => {
         endpoint: statsEndpoint,
       },
       {
+        name: "a response of get_alert_stats without stats",
+        tool: "get_alert_stats",
+        args: statsArgs,
+        response: { from: "2026-11-01T00:00:00.0+00:00", to: "2026-11-07T23:59:59.0+00:00" },
+        error: "The Mention API returned an unexpected stats response (stats)",
+        what: "stats response",
+        endpoint: statsEndpoint,
+      },
+      {
+        name: "a null stats of get_alert_stats",
+        tool: "get_alert_stats",
+        args: statsArgs,
+        response: { stats: null },
+        error: "The Mention API returned an unexpected stats response (stats)",
+        what: "stats response",
+        endpoint: statsEndpoint,
+      },
+      {
+        name: "a string stats of get_alert_stats",
+        tool: "get_alert_stats",
+        args: statsArgs,
+        response: { stats: alert.id },
+        error: "The Mention API returned an unexpected stats response (stats)",
+        what: "stats response",
+        endpoint: statsEndpoint,
+      },
+      {
+        name: "a stats array of get_alert_stats whose index is in alerts",
+        tool: "get_alert_stats",
+        args: { ...statsArgs, alerts: ["0"] },
+        response: { stats: [{ alert_id: 0 }] },
+        error: "The Mention API returned an unexpected stats response (stats)",
+        what: "stats response",
+        endpoint: statsEndpoint.replace(alert.id, "0"),
+      },
+      {
         name: "the app data of get_account",
         tool: "get_account",
         args: {},
@@ -2407,27 +2443,41 @@ describe("MCP server", () => {
       );
     });
 
-    it("should fail and log when the API returns the stats of an alert not in alerts", async () => {
-      mockApiClient.makeRequest.mockResolvedValue({
+    it.each([
+      {
+        case: "the stats of an alert not in alerts",
+        alerts: ["2000123"],
         stats: { "2000123": { alert_id: 2000123 }, "2000456": { alert_id: 2000456 } },
-      });
+        error: "The Mention API returned statistics for alert 2000456, which is not in alerts",
+        logged: { returnedAlertId: "2000456" },
+      },
+      {
+        case: "no stats for an alert in alerts",
+        alerts: ["2000123", "2000456", "2000789"],
+        stats: { "2000456": { alert_id: 2000456 } },
+        error: "The Mention API returned no statistics for alert 2000123, which is in alerts",
+        logged: { missingAlertId: "2000123" },
+      },
+    ])(
+      "should fail and log when the API returns $case",
+      async ({ alerts, stats, error, logged }) => {
+        mockApiClient.makeRequest.mockResolvedValue({ stats });
 
-      const result = await callTool("get_alert_stats", { alerts: ["2000123"], ...range });
+        const result = await callTool("get_alert_stats", { alerts, ...range });
 
-      expect(result).toEqual(
-        errorResult("The Mention API returned statistics for alert 2000456, which is not in alerts")
-      );
-      expect(logError).toHaveBeenCalledExactlyOnceWith(
-        "Unexpected Mention API response",
-        undefined,
-        {
-          what: "stats response",
-          endpoint: `/accounts/test-account/stats?alerts%5B%5D=2000123&${rangeQuery}`,
-          returnedAlertId: "2000456",
-        }
-      );
-      expect(logInfo).not.toHaveBeenCalled();
-    });
+        expect(result).toEqual(errorResult(error));
+        expect(logError).toHaveBeenCalledExactlyOnceWith(
+          "Unexpected Mention API response",
+          undefined,
+          {
+            what: "stats response",
+            endpoint: `/accounts/test-account/stats?${alerts.map((id) => `alerts%5B%5D=${id}`).join("&")}&${rangeQuery}`,
+            ...logged,
+          }
+        );
+        expect(logInfo).not.toHaveBeenCalled();
+      }
+    );
 
     it.each([
       {
@@ -2879,13 +2929,6 @@ describe("MCP server", () => {
         to: "2026-11-22",
         response: { stats: { "2000123": { alert_id: "2000123" } } },
       },
-      {
-        case: "a P1W response without stats",
-        interval: "P1W",
-        from: "2026-11-09",
-        to: "2026-11-22",
-        response: {},
-      },
     ])("should return $case as is", async ({ interval, from, to, response }) => {
       const expected = textResult(JSON.stringify(response));
       mockApiClient.makeRequest.mockResolvedValue(response);
@@ -3171,9 +3214,9 @@ describe("MCP server", () => {
       {
         tool: "get_alert_stats",
         args: { alerts: ["2000123"], ...range },
-        response: { stats: {} },
+        response: { stats: { "2000123": {} } },
         path: `/accounts/1%2F..%2Fx%3Fy%3D%23z/stats?alerts%5B%5D=2000123&${rangeQuery}`,
-        text: JSON.stringify({ stats: {} }),
+        text: JSON.stringify({ stats: { "2000123": {} } }),
       },
       {
         tool: "get_alert",

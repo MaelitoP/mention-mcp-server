@@ -91,10 +91,7 @@ function parseRequestedStats(
     endpoint,
   });
   // The schema has rejected any key that is not an alert id, so the error can name this one.
-  const unrequestedAlertId =
-    typeof response.stats === "object" && response.stats !== null
-      ? Object.keys(response.stats).find((key) => !alerts.includes(key))
-      : undefined;
+  const unrequestedAlertId = Object.keys(response.stats).find((key) => !alerts.includes(key));
   if (unrequestedAlertId !== undefined) {
     logError("Unexpected Mention API response", undefined, {
       what: "stats response",
@@ -103,6 +100,17 @@ function parseRequestedStats(
     });
     throw new MentionApiError(
       `The Mention API returned statistics for alert ${unrequestedAlertId}, which is not in alerts`
+    );
+  }
+  const missingAlertId = alerts.find((alertId) => !Object.hasOwn(response.stats, alertId));
+  if (missingAlertId !== undefined) {
+    logError("Unexpected Mention API response", undefined, {
+      what: "stats response",
+      endpoint,
+      missingAlertId,
+    });
+    throw new MentionApiError(
+      `The Mention API returned no statistics for alert ${missingAlertId}, which is in alerts`
     );
   }
   return response;
