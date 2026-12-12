@@ -1,3 +1,6 @@
+import { once } from "node:events";
+import { createServer as createHttpServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { Client, InMemoryTransport, ProtocolErrorCode } from "@modelcontextprotocol/client";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { afterEach, beforeEach, describe, expect, it, type Mock, onTestFinished, vi } from "vitest";
@@ -1410,6 +1413,24 @@ describe("MCP server", () => {
         textResult(JSON.stringify({ id: "1", name: "A", query_type: "basic" }))
       );
     });
+
+    it("should fail and log when the API returns another alert", async () => {
+      mockApiClient.makeRequest.mockResolvedValue({ alert: advancedAlert });
+
+      const result = await callTool("get_alert", { alert_id: basicAlert.id });
+
+      expect(result).toEqual(
+        errorResult(
+          `The Mention API returned alert ${advancedAlert.id} instead of alert ${basicAlert.id}`
+        )
+      );
+      expect(logError).toHaveBeenCalledWith("Unexpected Mention API response", undefined, {
+        what: "alert",
+        endpoint: `/accounts/test-account/alerts/${basicAlert.id}`,
+        returnedAlertId: advancedAlert.id,
+      });
+      expect(logInfo).not.toHaveBeenCalled();
+    });
   });
 
   describe("create_alert", () => {
@@ -1610,6 +1631,7 @@ describe("MCP server", () => {
         {
           method: "PUT",
           body: JSON.stringify({ query: { type, [field]: value } }),
+          redirect: "manual",
           signal: anySignal,
         }
       );
@@ -1623,7 +1645,7 @@ describe("MCP server", () => {
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
         `/accounts/test-account/alerts/${basicAlert.id}`,
-        { method: "PUT", body: JSON.stringify(update), signal: anySignal }
+        { method: "PUT", body: JSON.stringify(update), redirect: "manual", signal: anySignal }
       );
       expect(result).toEqual(textResult(JSON.stringify({ ...basicAlertSettings, ...update })));
     });
@@ -1641,6 +1663,21 @@ describe("MCP server", () => {
         name: "an alert whose id is a word",
         body: JSON.stringify({ alert: { ...basicAlert, id: "stats" } }),
         text: `The Mention API returned an unexpected alert (alert.id)\n${updatedButUnreadableNote}`,
+      },
+      {
+        name: "another alert",
+        body: JSON.stringify({ alert: advancedAlert }),
+        text: `The Mention API returned alert ${advancedAlert.id} instead of alert ${basicAlert.id}\n${updatedButUnreadableNote}`,
+      },
+      {
+        name: "an error",
+        body: JSON.stringify({ error: "Alert is locked" }),
+        text: `The Mention API returned a message instead of the alert: Alert is locked\n${updatedButUnreadableNote}`,
+      },
+      {
+        name: "an alert of unexpected shape with a message",
+        body: JSON.stringify({ alert: { ...basicAlert, description: 1 }, message: "Updated" }),
+        text: `The Mention API returned an unexpected alert (alert.description)\n${updatedButUnreadableNote}`,
       },
       {
         name: "an empty body",
@@ -1670,6 +1707,47 @@ describe("MCP server", () => {
       }
     );
 
+    it("should report a redirect as an error instead of following it", async () => {
+      const requests: string[] = [];
+      const mentionApi = createHttpServer((request, response) => {
+        requests.push(`${request.method} ${request.url}`);
+        if (request.url === "/accounts/me") {
+          response.end(JSON.stringify({ account: { id: "test-account" } }));
+        } else if (request.method === "PUT") {
+          response.writeHead(303, { Location: request.url }).end();
+        } else {
+          response.end(JSON.stringify({ alert: basicAlert }));
+        }
+      });
+      mentionApi.listen(0, "127.0.0.1");
+      await once(mentionApi, "listening");
+      onTestFinished(() => {
+        mentionApi.close();
+      });
+      const apiClient = new MentionAPIClient(
+        {
+          apiKey: "test-api-key",
+          apiBaseUrl: `http://127.0.0.1:${(mentionApi.address() as AddressInfo).port}`,
+          requestTimeout: 5000,
+          readOnly: false,
+        },
+        "1.0.0"
+      );
+      const realClient = await connect(apiClient);
+      onTestFinished(() => realClient.close());
+
+      const result = await realClient.callTool({
+        name: "update_alert",
+        arguments: { alert_id: basicAlert.id, name: "B" },
+      });
+
+      expect(result).toEqual(errorResult("HTTP 303: See Other"));
+      expect(requests).toEqual([
+        "GET /accounts/me",
+        `PUT /accounts/test-account/alerts/${basicAlert.id}`,
+      ]);
+    });
+
     it("should not send a parameter the tool does not declare", async () => {
       mockApiClient.makeRequest.mockResolvedValue({ alert: basicAlert });
 
@@ -1677,7 +1755,12 @@ describe("MCP server", () => {
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
         `/accounts/test-account/alerts/${basicAlert.id}`,
-        { method: "PUT", body: JSON.stringify({ name: "Renamed" }), signal: anySignal }
+        {
+          method: "PUT",
+          body: JSON.stringify({ name: "Renamed" }),
+          redirect: "manual",
+          signal: anySignal,
+        }
       );
     });
 
@@ -2783,16 +2866,16 @@ describe("MCP server", () => {
       {
         tool: "get_alert",
         args: { alert_id: longestId },
-        response: { alert: basicAlert },
+        response: { alert: { ...basicAlert, id: longestId } },
         path: `/accounts/test-account/alerts/${longestId}`,
-        text: JSON.stringify(basicAlertSettings),
+        text: JSON.stringify({ ...basicAlertSettings, id: longestId }),
       },
       {
         tool: "update_alert",
         args: { alert_id: longestId },
-        response: { alert: basicAlert },
+        response: { alert: { ...basicAlert, id: longestId } },
         path: `/accounts/test-account/alerts/${longestId}`,
-        text: JSON.stringify(basicAlertSettings),
+        text: JSON.stringify({ ...basicAlertSettings, id: longestId }),
       },
       {
         tool: "set_alert_paused",

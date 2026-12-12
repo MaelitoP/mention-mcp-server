@@ -1,8 +1,17 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { apiPath, type MentionAPIClient, MentionApiError, parseResponse } from "../api-client.js";
+import { apiPath, errorReason, type MentionAPIClient, MentionApiError } from "../api-client.js";
 import { logInfo } from "../logger.js";
-import { type Alert, AlertResponseSchema, UpdateAlertArgsSchema } from "../types.js";
+import { type Alert, UpdateAlertArgsSchema } from "../types.js";
+import { parseRequestedAlert } from "./alert_response.js";
 import { alertSettings } from "./alert_settings.js";
+
+function messageInsteadOfAlert(response: unknown): string | undefined {
+  if (typeof response === "object" && response !== null && "alert" in response) {
+    return undefined;
+  }
+  const reason = errorReason(response);
+  return reason ? `The Mention API returned a message instead of the alert: ${reason}` : undefined;
+}
 
 function updatedButUnreadableMessage(reason: string) {
   return `${reason}\nThe API accepted the update, so it was probably saved, but the updated alert could not be read; get_alert may fail on it too. Do not repeat this update.`;
@@ -63,6 +72,8 @@ export function registerUpdateAlertTool(server: McpServer, apiClient: MentionAPI
         response = await apiClient.makeRequest(endpoint, {
           method: "PUT",
           body: JSON.stringify(requestBody),
+          // Node returns a 3xx as is: following it would re-send the update, or turn a 303 into a GET.
+          redirect: "manual",
           signal: ctx.mcpReq.signal,
         });
       } catch (error) {
@@ -74,12 +85,13 @@ export function registerUpdateAlertTool(server: McpServer, apiClient: MentionAPI
 
       let alert: Alert;
       try {
-        alert = parseResponse(AlertResponseSchema, response, { what: "alert", endpoint }).alert;
+        alert = parseRequestedAlert(response, { alertId: alert_id, endpoint });
       } catch (error) {
         if (!(error instanceof MentionApiError)) {
           throw error;
         }
-        return { content: [{ type: "text", text: updatedButUnreadableMessage(error.message) }] };
+        const reason = messageInsteadOfAlert(response) ?? error.message;
+        return { content: [{ type: "text", text: updatedButUnreadableMessage(reason) }] };
       }
 
       logInfo("Alert updated", { accountId, alertId: alert_id });

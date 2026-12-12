@@ -88,7 +88,7 @@ function formatBooleanError(error: unknown): string {
   return positions.length > 0 ? `${error.message} (at ${positions.join("; ")})` : error.message;
 }
 
-function errorReason(body: unknown): string | undefined {
+export function errorReason(body: unknown): string | undefined {
   if (typeof body === "string") {
     return body;
   }
