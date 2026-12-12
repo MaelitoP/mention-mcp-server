@@ -1989,7 +1989,7 @@ describe("MCP server", () => {
   describe("update_alert", () => {
     it.each([
       { field: "included_keywords", value: ["nasa"], type: "basic" },
-      { field: "required_keywords", value: ["mars"], type: "basic" },
+      { field: "required_keywords", value: [], type: "basic" },
       { field: "excluded_keywords", value: ["spam"], type: "basic" },
       { field: "query_string", value: "nasa AND mars", type: "advanced" },
     ])("should send a $type query when only $field is passed", async ({ field, value, type }) => {
@@ -2129,6 +2129,29 @@ describe("MCP server", () => {
         expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
       }
     );
+
+    const noChange = "Pass at least one field to change besides alert_id";
+
+    it.each([
+      { name: "only alert_id", args: { alert_id: "2000123" }, error: noChange },
+      {
+        name: "only a parameter the tool does not declare",
+        args: { alert_id: "2000123", title: "Renamed" },
+        error: noChange,
+      },
+      {
+        name: "only an alert_id of the wrong form",
+        args: { alert_id: "stats" },
+        error: `alert_id: Expected an alert id from list_alerts: 1 to 20 digits without a leading zero, ${noChange}`,
+      },
+    ])("should reject a call with $name and send no request", async ({ args, error }) => {
+      const result = await callTool("update_alert", args);
+
+      expect(result).toEqual(
+        errorResult(`Input validation error: Invalid arguments for tool update_alert: ${error}`)
+      );
+      expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
+    });
 
     it("should reject an empty query_string", async () => {
       const result = await callTool("update_alert", { alert_id: "2000123", query_string: "" });
@@ -3463,7 +3486,7 @@ describe("MCP server", () => {
       },
       {
         tool: "update_alert",
-        args: { alert_id: longestId },
+        args: { alert_id: longestId, name: "B" },
         response: { alert: { ...basicAlert, id: longestId } },
         path: `/accounts/test-account/alerts/${longestId}`,
         text: JSON.stringify({ ...basicAlertSettings, id: longestId }),
@@ -3504,7 +3527,11 @@ describe("MCP server", () => {
 
     const alertIdTools = [
       { tool: "get_alert", param: "alert_id", args: (id: string) => ({ alert_id: id }) },
-      { tool: "update_alert", param: "alert_id", args: (id: string) => ({ alert_id: id }) },
+      {
+        tool: "update_alert",
+        param: "alert_id",
+        args: (id: string) => ({ alert_id: id, name: "B" }),
+      },
       {
         tool: "set_alert_paused",
         param: "alert_id",
@@ -3640,7 +3667,7 @@ describe("MCP server", () => {
       },
       {
         tool: "update_alert",
-        args: { alert_id: "2000001" },
+        args: { alert_id: "2000001", name: "B" },
         response: { alert: basicAlert },
         path: "/accounts/1%2F..%2Fx%3Fy%3D%23z/alerts/2000001",
         text: JSON.stringify(basicAlertSettings),

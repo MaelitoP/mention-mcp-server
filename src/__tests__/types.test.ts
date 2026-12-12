@@ -77,11 +77,10 @@ describe("Schema Validation", () => {
   });
 
   describe("UpdateAlertArgsSchema", () => {
-    it("should validate with alert_id only", () => {
-      const valid = {
-        alert_id: "2000123",
-      };
-      expect(() => UpdateAlertArgsSchema.parse(valid)).not.toThrow();
+    it("should not count a field set to undefined as a change", () => {
+      expect(() => UpdateAlertArgsSchema.parse({ alert_id: "2000123", name: undefined })).toThrow(
+        "Pass at least one field to change besides alert_id"
+      );
     });
 
     it("should validate with all fields", () => {
