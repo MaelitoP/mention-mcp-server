@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { apiPath, type MentionAPIClient, parseResponse } from "../api-client.js";
-import { logInfo } from "../logger.js";
+import { apiPath, type MentionAPIClient, MentionApiError, parseResponse } from "../api-client.js";
+import { logError, logInfo } from "../logger.js";
 import {
   type GetAlertStatsArgs,
   GetAlertStatsArgsSchema,
@@ -82,6 +82,32 @@ function withoutRangeEndBucket(response: unknown, rangeEnd: string): unknown {
   return parsed.data;
 }
 
+function parseRequestedStats(
+  data: unknown,
+  { alerts, endpoint }: { alerts: readonly string[]; endpoint: string }
+) {
+  const response = parseResponse(StatsAlertIdsResponseSchema, data, {
+    what: "stats response",
+    endpoint,
+  });
+  // The schema has rejected any key that is not an alert id, so the error can name this one.
+  const unrequestedAlertId =
+    typeof response.stats === "object" && response.stats !== null
+      ? Object.keys(response.stats).find((key) => !alerts.includes(key))
+      : undefined;
+  if (unrequestedAlertId !== undefined) {
+    logError("Unexpected Mention API response", undefined, {
+      what: "stats response",
+      endpoint,
+      returnedAlertId: unrequestedAlertId,
+    });
+    throw new MentionApiError(
+      `The Mention API returned statistics for alert ${unrequestedAlertId}, which is not in alerts`
+    );
+  }
+  return response;
+}
+
 export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionAPIClient) {
   server.registerTool(
     "get_alert_stats",
@@ -156,10 +182,9 @@ export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionA
       const path = apiPath`/accounts/${accountId}/stats`;
       const endpoint = `${path}?${searchParams}`;
 
-      const response = parseResponse(
-        StatsAlertIdsResponseSchema,
+      const response = parseRequestedStats(
         await apiClient.makeRequest(endpoint, { signal: ctx.mcpReq.signal }),
-        { what: "stats response", endpoint }
+        { alerts: args.alerts, endpoint }
       );
       const data = rangeEnd === undefined ? response : withoutRangeEndBucket(response, rangeEnd);
 
@@ -169,7 +194,7 @@ export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionA
         endpoint,
         from,
         to,
-        partial: (data as { partial?: boolean })?.partial || false,
+        partial: response.partial === true,
       });
 
       return {

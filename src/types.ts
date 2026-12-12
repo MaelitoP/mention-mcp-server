@@ -102,6 +102,16 @@ export const ListAlertsArgsSchema = z.object({
 
 const ALERT_ID = /^\d{1,20}$/;
 
+const MAX_LOGGED_ID_LENGTH = 100;
+
+export function idForLog(id: unknown): string | undefined {
+  if (typeof id === "string") {
+    return JSON.stringify(Array.from(id).slice(0, MAX_LOGGED_ID_LENGTH).join(""));
+  }
+  // Only the type of an object or array: JSON.stringify can overflow the stack on a deeply nested one.
+  return typeof id === "object" && id !== null ? "object" : JSON.stringify(id);
+}
+
 const AlertIdParamSchema = z
   .string()
   .regex(ALERT_ID, "Expected an alert id from list_alerts: 1 to 20 digits");
@@ -702,13 +712,34 @@ export const StatsAlertIdsResponseSchema = z.looseObject({
   // Not a record key schema: parseResponse prints the issue path, which would then hold the failing key.
   stats: z
     .unknown()
-    .refine(
-      (stats) =>
-        typeof stats !== "object" ||
-        stats === null ||
-        Object.keys(stats).every((key) => ALERT_ID.test(key)),
-      "Expected alert ids as keys: 1 to 20 digits"
-    )
+    .superRefine((stats, ctx) => {
+      if (typeof stats !== "object" || stats === null) return;
+      const badKey = Object.keys(stats).find((key) => !ALERT_ID.test(key));
+      if (badKey !== undefined) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Expected alert ids as keys: 1 to 20 digits",
+          params: { key: idForLog(badKey) },
+        });
+        return;
+      }
+      for (const [key, entry] of Object.entries(stats)) {
+        if (
+          typeof entry === "object" &&
+          entry !== null &&
+          "alert_id" in entry &&
+          ReturnedAlertIdSchema.safeParse(entry.alert_id).data !== key
+        ) {
+          ctx.addIssue({
+            code: "custom",
+            message: "Expected alert_id to be its key",
+            path: [key, "alert_id"],
+            params: { returnedAlertId: idForLog(entry.alert_id) },
+          });
+          return;
+        }
+      }
+    })
     .optional(),
 });
 
