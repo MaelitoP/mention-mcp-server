@@ -81,6 +81,7 @@ export function withFirstIssuePath(text: string, error: ZodError): string {
 }
 
 const MAX_ERROR_TEXT_LENGTH = 2000;
+const MAX_ERROR_BODY_BYTES = 1024 * 1024;
 const MAX_FORM_DEPTH = 32;
 
 function capped(text: string): string {
@@ -88,6 +89,20 @@ function capped(text: string): string {
     return text;
   }
   return `${text.slice(0, MAX_ERROR_TEXT_LENGTH).replace(/\p{Cs}$/u, "")}… [truncated]`;
+}
+
+async function errorBodyText(body: ReadableStream<Uint8Array> | null): Promise<string> {
+  const decoder = new TextDecoder();
+  let text = "";
+  let bytes = 0;
+  for await (const chunk of body ?? []) {
+    bytes += chunk.byteLength;
+    if (bytes > MAX_ERROR_BODY_BYTES) {
+      throw new Error(`The error response body is over ${MAX_ERROR_BODY_BYTES} bytes`);
+    }
+    text += decoder.decode(chunk, { stream: true });
+  }
+  return text + decoder.decode();
 }
 
 function jsonText(value: unknown): string {
@@ -245,9 +260,10 @@ export class MentionAPIClient {
         let rawErrorData: unknown;
         let isJson = false;
         let readFailure: unknown;
+        let readTimedOut = false;
 
         try {
-          rawErrorData = await response.json();
+          rawErrorData = JSON.parse(await errorBodyText(response.body));
           isJson = true;
           logError("API response error", rawErrorData, {
             requestId,
@@ -260,7 +276,8 @@ export class MentionAPIClient {
             throw readError;
           }
           readFailure = readError;
-          if (isTimeout(readError)) {
+          readTimedOut = timeoutSignal.aborted || isTimeout(readError);
+          if (readTimedOut) {
             logError("Mention API request timed out while reading the error response", readError, {
               requestId,
               endpoint,
@@ -285,7 +302,7 @@ export class MentionAPIClient {
           });
         }
         const reason = errorReason(rawErrorData);
-        const timeoutNote = isTimeout(readFailure) ? " (timed out reading the error details)" : "";
+        const timeoutNote = readTimedOut ? " (timed out reading the error details)" : "";
         if (response.status === 403) {
           throw new MentionApiError(
             reason ? `Access denied: ${reason}` : `Access denied${timeoutNote}`,

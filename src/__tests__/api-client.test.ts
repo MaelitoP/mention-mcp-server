@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, type MockedFunction, vi } 
 import { z } from "zod";
 import {
   apiPath,
+  errorReason,
   MentionAPIClient,
   MentionApiError,
   MentionApiNoResponseError,
@@ -351,37 +352,110 @@ describe("MentionAPIClient", () => {
       );
     });
 
-    const unreadable = (property: string) =>
-      Object.defineProperty({}, property, {
-        get() {
-          throw new Error("read past the cap");
+    function chunkedBody(chunks: Uint8Array[], cancel?: () => void) {
+      return new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            const chunk = chunks.shift();
+            if (chunk === undefined) {
+              controller.close();
+            } else {
+              controller.enqueue(chunk);
+            }
+          },
+          cancel,
         },
-      });
+        { highWaterMark: 0 }
+      );
+    }
+
+    const encoder = new TextEncoder();
+    const emojiBody = encoder.encode('{"message":"Bad 😀 query"}');
+    const emojiSplitOffset = emojiBody.indexOf(0xf0) + 2;
 
     it.each([
       {
-        label: "form errors",
-        body: {
-          form: {
-            children: { first: { errors: ["x".repeat(2000)] }, second: unreadable("errors") },
-          },
-        },
-        reason: `first: ${"x".repeat(1993)}… [truncated]`,
+        label: "a character split between two chunks",
+        body: () =>
+          chunkedBody([
+            emojiBody.subarray(0, emojiSplitOffset),
+            emojiBody.subarray(emojiSplitOffset),
+          ]),
+        error: new MentionApiError("Mention API Error (HTTP 400): Bad 😀 query", { status: 400 }),
       },
       {
-        label: "Boolean query errors",
-        body: { boolean_errors: [{ message: "x".repeat(2001) }, unreadable("message")] },
-        reason: `${"x".repeat(2000)}… [truncated]`,
+        label: "a byte order mark split between two chunks",
+        body: () =>
+          chunkedBody([
+            Uint8Array.of(0xef, 0xbb),
+            Uint8Array.of(0xbf, ...encoder.encode('{"message":"Bad query"}')),
+          ]),
+        error: new MentionApiError("Mention API Error (HTTP 400): Bad query", { status: 400 }),
       },
-    ])("should stop reading $label once the reason is over the cap", async ({ body, reason }) => {
-      const response = new Response(null, { status: 400 });
-      response.json = async () => body;
-      mockFetch.mockResolvedValue(response);
+      {
+        label: "a cut character after the JSON",
+        body: () =>
+          chunkedBody([encoder.encode('{"message":"Bad query"}'), Uint8Array.of(0xf0, 0x9f)]),
+        error: new MentionApiError("HTTP 400: Bad Request", {
+          status: 400,
+          cause: expect.any(SyntaxError),
+        }),
+      },
+      {
+        label: "no body",
+        body: () => null,
+        error: new MentionApiError("HTTP 400: Bad Request", {
+          status: 400,
+          cause: expect.any(SyntaxError),
+        }),
+      },
+    ])("should read an error response with $label", async ({ body, error }) => {
+      mockFetch.mockResolvedValue(new Response(body(), { status: 400, statusText: "Bad Request" }));
 
-      await expect(client.makeRequest("/test")).rejects.toThrow(
-        new MentionApiError(`Mention API Error (HTTP 400): ${reason}`, { status: 400 })
-      );
+      await expect(client.makeRequest("/test")).rejects.toThrow(error);
     });
+
+    const head = `{"message":"${reason}","padding":"`;
+
+    it.each([
+      {
+        label: "a 500 whose body passes 1 MiB by one byte in its second chunk",
+        status: 500,
+        statusText: "Internal Server Error",
+        chunks: [`${head}${"x".repeat(1024 * 1024 - head.length)}`, "x", '"}'],
+        unread: ['"}'],
+        message: "HTTP 500: Internal Server Error",
+      },
+      {
+        label: "a 403 whose body is over 1 MiB in bytes but not in UTF-16 code units",
+        status: 403,
+        statusText: "Forbidden",
+        chunks: [`"${"€".repeat(349_525)}"`],
+        unread: [],
+        message: "Access denied",
+      },
+    ])(
+      "should stop reading $label and describe it as a body that is not JSON",
+      async ({ status, statusText, chunks, unread, message }) => {
+        const unreadChunks = chunks.map((chunk) => encoder.encode(chunk));
+        const cancel = vi.fn();
+        mockFetch.mockResolvedValue(
+          new Response(chunkedBody(unreadChunks, cancel), { status, statusText })
+        );
+        const overLimitError = new Error("The error response body is over 1048576 bytes");
+
+        await expect(client.makeRequest("/test")).rejects.toThrow(
+          new MentionApiError(message, { status, cause: overLimitError })
+        );
+        expect(logError).toHaveBeenCalledExactlyOnceWith(
+          "Mention API request failed - could not parse error response",
+          overLimitError,
+          expect.objectContaining({ endpoint: "/test", status })
+        );
+        expect(cancel).toHaveBeenCalledOnce();
+        expect(unreadChunks).toEqual(unread.map((chunk) => encoder.encode(chunk)));
+      }
+    );
 
     const depth = 20_000;
 
@@ -715,6 +789,31 @@ describe("MentionAPIClient", () => {
       }
     );
 
+    it("should say a 500 timed out reading its body when the read fails with an error whose name getter throws", {
+      timeout: 1000,
+    }, async () => {
+      const slowClient = new MentionAPIClient({ ...config, requestTimeout: 10 }, "1.2.3");
+      mockFetch.mockImplementation(
+        async (_url, init) =>
+          new Response(stalledBody(init?.signal, nameThrowingError), {
+            status: 500,
+            statusText: "Internal Server Error",
+          })
+      );
+
+      await expect(slowClient.makeRequest("/test")).rejects.toThrow(
+        new MentionApiError(
+          "HTTP 500: Internal Server Error (timed out reading the error details)",
+          { status: 500, cause: nameThrowingError }
+        )
+      );
+      expect(logError).toHaveBeenCalledExactlyOnceWith(
+        "Mention API request timed out while reading the error response",
+        nameThrowingError,
+        expect.objectContaining({ endpoint: "/test", status: 500, timeout: 10 })
+      );
+    });
+
     it.each([
       {
         phase: "waiting for the response",
@@ -865,6 +964,34 @@ describe("MentionAPIClient", () => {
         expect(mockFetch).toHaveBeenCalledTimes(2);
       }
     );
+  });
+});
+
+describe("errorReason", () => {
+  const unreadable = (property: string) =>
+    Object.defineProperty({}, property, {
+      get() {
+        throw new Error("read past the cap");
+      },
+    });
+
+  it.each([
+    {
+      label: "form errors",
+      body: {
+        form: {
+          children: { first: { errors: ["x".repeat(2000)] }, second: unreadable("errors") },
+        },
+      },
+      reason: `first: ${"x".repeat(1993)}… [truncated]`,
+    },
+    {
+      label: "Boolean query errors",
+      body: { boolean_errors: [{ message: "x".repeat(2001) }, unreadable("message")] },
+      reason: `${"x".repeat(2000)}… [truncated]`,
+    },
+  ])("should stop reading $label once the reason is over the cap", ({ body, reason }) => {
+    expect(errorReason(body)).toBe(reason);
   });
 });
 
