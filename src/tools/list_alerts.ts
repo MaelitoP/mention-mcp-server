@@ -15,6 +15,7 @@ import {
   type ListedAlert,
   ListedAlertSchema,
 } from "../types.js";
+import { textResult } from "./text_result.js";
 
 const MAX_QUERY_SUMMARY_LENGTH = 100;
 const MAX_NAMED_LEFT_OUT_ALERTS = 10;
@@ -146,19 +147,14 @@ export function registerListAlertsTool(server: McpServer, apiClient: MentionApiC
         alerts: alerts.map(compactAlert),
         cursor: data._links?.more?.params.cursor || undefined,
       };
-      return {
-        content: [
-          ...(leftOut.length > 0
-            ? [
-                {
-                  type: "text" as const,
-                  text: `Left out of alerts because of an unexpected shape in the Mention API response: ${leftOut.join(", ")}.`,
-                },
-              ]
-            : []),
-          { type: "text" as const, text: JSON.stringify(result) },
-        ],
-      };
+      return textResult(
+        ...(leftOut.length > 0
+          ? [
+              `Left out of alerts because of an unexpected shape in the Mention API response: ${leftOut.join(", ")}.`,
+            ]
+          : []),
+        JSON.stringify(result)
+      );
     }
   );
 }

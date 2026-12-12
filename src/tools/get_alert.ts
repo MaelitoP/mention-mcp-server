@@ -4,6 +4,7 @@ import { logInfo } from "../logger.js";
 import { GetAlertArgsSchema } from "../types.js";
 import { parseRequestedAlert } from "./alert_response.js";
 import { alertSettings } from "./alert_settings.js";
+import { textResult } from "./text_result.js";
 
 export function registerGetAlertTool(server: McpServer, apiClient: MentionApiClient) {
   server.registerTool(
@@ -26,9 +27,7 @@ export function registerGetAlertTool(server: McpServer, apiClient: MentionApiCli
 
       logInfo("Alert retrieved", { accountId, alertId: alert_id });
 
-      return {
-        content: [{ type: "text", text: JSON.stringify(alertSettings(alert)) }],
-      };
+      return textResult(JSON.stringify(alertSettings(alert)));
     }
   );
 }

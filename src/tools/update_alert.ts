@@ -4,6 +4,7 @@ import { logInfo } from "../logger.js";
 import { type Alert, UpdateAlertArgsSchema } from "../types.js";
 import { parseRequestedAlert } from "./alert_response.js";
 import { alertSettings } from "./alert_settings.js";
+import { textResult } from "./text_result.js";
 
 function messageInsteadOfAlert(response: unknown): string | undefined {
   if (typeof response === "object" && response !== null && "alert" in response) {
@@ -76,7 +77,7 @@ export function registerUpdateAlertTool(server: McpServer, apiClient: MentionApi
         });
       } catch (error) {
         if (error instanceof MentionApiError && error.status !== undefined && error.status < 300) {
-          return { content: [{ type: "text", text: updatedButUnreadableMessage(error.message) }] };
+          return textResult(updatedButUnreadableMessage(error.message));
         }
         throw error;
       }
@@ -88,14 +89,12 @@ export function registerUpdateAlertTool(server: McpServer, apiClient: MentionApi
         const reason =
           messageInsteadOfAlert(response) ??
           (error instanceof Error ? error.message : String(error));
-        return { content: [{ type: "text", text: updatedButUnreadableMessage(reason) }] };
+        return textResult(updatedButUnreadableMessage(reason));
       }
 
       logInfo("Alert updated", { accountId, alertId: alert_id });
 
-      return {
-        content: [{ type: "text", text: JSON.stringify(alertSettings(alert)) }],
-      };
+      return textResult(JSON.stringify(alertSettings(alert)));
     }
   );
 }

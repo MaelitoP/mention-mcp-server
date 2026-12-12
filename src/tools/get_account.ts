@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { type MentionApiClient, parseResponse } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import { AccountDetailsResponseSchema, AppDataResponseSchema } from "../types.js";
+import { textResult } from "./text_result.js";
 
 // /app/data marks these hidden, yet alerts accept them; reviews, also hidden, is dropped from an alert's sources.
 const HIDDEN_SOURCES_ALERTS_ACCEPT: ReadonlySet<string> = new Set([
@@ -68,9 +69,7 @@ export function registerGetAccountTool(server: McpServer, apiClient: MentionApiC
 
       logInfo("Account retrieved", { accountId: account.id });
 
-      return {
-        content: [{ type: "text", text: JSON.stringify(result) }],
-      };
+      return textResult(JSON.stringify(result));
     }
   );
 }
