@@ -39,7 +39,7 @@ function firstPage(filters: Filters): Page {
   if (filters.favorite === true) query.set("favorite", "true");
   let q = filters.q;
   if (filters.tag !== undefined) {
-    const tagQuery = `tags:${JSON.stringify(filters.tag)}`;
+    const tagQuery = `tags:"${filters.tag.replace(/["\\]/g, "\\$&")}"`;
     q = q === undefined ? tagQuery : `(${q}) AND ${tagQuery}`;
   }
   if (q !== undefined) query.set("q", q);

@@ -424,6 +424,19 @@ const EXCLUSIVE_MENTION_FILTERS = [
   ["tone", "tag"],
 ] as const;
 
+const ESCAPED_CHARACTER_OR_QUOTED_TERM = /\\.|"(?:\\.|[^"\\])*"/gs;
+
+// With tag, q is sent as `(q) AND tags:"…"`, so q must not close, quote or escape that parenthesis.
+function canWrapInParentheses(query: string): boolean {
+  let depth = 0;
+  for (const char of query.replace(ESCAPED_CHARACTER_OR_QUOTED_TERM, "")) {
+    if (char === '"' || char === "\\" || (char === ")" && depth === 0)) return false;
+    if (char === "(") depth++;
+    if (char === ")") depth--;
+  }
+  return depth === 0;
+}
+
 export const SearchMentionsArgsSchema = z
   .object({
     alert_id: AlertIdParamSchema.describe(
@@ -475,9 +488,13 @@ export const SearchMentionsArgsSchema = z
     q: WellFormedStringSchema.min(1)
       .optional()
       .describe(
-        "Search query, e.g. 'tone:(neutral OR positive) language:en' or 'published_at:[2026-11-01 TO 2026-11-30]'. Cannot be combined with unread or tone."
+        "Search query, e.g. 'tone:(neutral OR positive) language:en' or 'published_at:[2026-11-01 TO 2026-11-30]'. Cannot be combined with unread or tone. With tag, its parentheses and quotes must be balanced."
       ),
     tag: WellFormedStringSchema.min(1)
+      .regex(
+        /^\P{Cc}*$/u,
+        "Expected a tag without control characters (such as a tab or line break)"
+      )
       .optional()
       .describe(
         "Only mentions with this tag, by the name listed in a mention's tags. Cannot be combined with unread or tone."
@@ -523,6 +540,11 @@ export const SearchMentionsArgsSchema = z
       const [first, second] = conflict;
       ctx.addIssue(
         `${first} cannot be combined with ${second === "folder" ? `folder ${filters.folder}` : second}`
+      );
+    }
+    if (filters.q !== undefined && filters.tag !== undefined && !canWrapInParentheses(filters.q)) {
+      ctx.addIssue(
+        "q cannot be combined with tag when its parentheses or quotes are unbalanced or it ends with a lone \\"
       );
     }
   });
