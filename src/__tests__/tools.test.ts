@@ -389,15 +389,6 @@ describe("MCP server", () => {
         endpoint: "/accounts/test-account/alerts/2000001",
       },
       {
-        name: "an empty response to update_alert",
-        tool: "update_alert",
-        args: { alert_id: alert.id, name: "B" },
-        response: null,
-        error: "The Mention API returned an unexpected alert",
-        what: "alert",
-        endpoint: "/accounts/test-account/alerts/2000001",
-      },
-      {
         name: "one malformed mention of search_mentions",
         tool: "search_mentions",
         args: { alert_id: alert.id },
@@ -1566,6 +1557,43 @@ describe("MCP server", () => {
       );
       expect(result).toEqual(textResult(JSON.stringify({ ...basicAlertSettings, ...update })));
     });
+
+    const updatedButUnreadableNote =
+      "The API accepted the update, so it was probably saved, but the updated alert could not be read; get_alert may fail on it too. Do not repeat this update.";
+
+    it.each([
+      {
+        name: "an alert of unexpected shape",
+        body: JSON.stringify({ alert: { ...basicAlert, description: 1 } }),
+        text: `The Mention API returned an unexpected alert (alert.description)\n${updatedButUnreadableNote}`,
+      },
+      {
+        name: "an empty body",
+        body: "",
+        text: `The Mention API returned an unexpected alert\n${updatedButUnreadableNote}`,
+      },
+      {
+        name: "a body that is not JSON",
+        body: "<html>OK</html>",
+        text: `The Mention API returned an unexpected response: the body is not JSON\n${updatedButUnreadableNote}`,
+      },
+    ])(
+      "should say the update was probably saved when the API accepts it and returns $name",
+      async ({ body, text }) => {
+        const realClient = await connectWithFetch(async (url) =>
+          String(url).endsWith("/accounts/me")
+            ? Response.json({ account: { id: "test-account" } })
+            : new Response(body)
+        );
+
+        const result = await realClient.callTool({
+          name: "update_alert",
+          arguments: { alert_id: basicAlert.id, name: "B" },
+        });
+
+        expect(result).toEqual(textResult(text));
+      }
+    );
 
     it("should not send a parameter the tool does not declare", async () => {
       mockApiClient.makeRequest.mockResolvedValue({ alert: basicAlert });

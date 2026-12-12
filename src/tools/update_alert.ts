@@ -1,8 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { apiPath, type MentionAPIClient, parseResponse } from "../api-client.js";
+import { apiPath, type MentionAPIClient, MentionApiError, parseResponse } from "../api-client.js";
 import { logInfo } from "../logger.js";
-import { AlertResponseSchema, UpdateAlertArgsSchema } from "../types.js";
+import { type Alert, AlertResponseSchema, UpdateAlertArgsSchema } from "../types.js";
 import { alertSettings } from "./alert_settings.js";
+
+function updatedButUnreadableMessage(reason: string) {
+  return `${reason}\nThe API accepted the update, so it was probably saved, but the updated alert could not be read; get_alert may fail on it too. Do not repeat this update.`;
+}
 
 export function registerUpdateAlertTool(server: McpServer, apiClient: MentionAPIClient) {
   server.registerTool(
@@ -54,20 +58,34 @@ export function registerUpdateAlertTool(server: McpServer, apiClient: MentionAPI
       }
 
       const endpoint = apiPath`/accounts/${accountId}/alerts/${alert_id}`;
-      const data = parseResponse(
-        AlertResponseSchema,
-        await apiClient.makeRequest(endpoint, {
+      let response: unknown;
+      try {
+        response = await apiClient.makeRequest(endpoint, {
           method: "PUT",
           body: JSON.stringify(requestBody),
           signal: ctx.mcpReq.signal,
-        }),
-        { what: "alert", endpoint }
-      );
+        });
+      } catch (error) {
+        if (error instanceof MentionApiError && error.status !== undefined && error.status < 300) {
+          return { content: [{ type: "text", text: updatedButUnreadableMessage(error.message) }] };
+        }
+        throw error;
+      }
+
+      let alert: Alert;
+      try {
+        alert = parseResponse(AlertResponseSchema, response, { what: "alert", endpoint }).alert;
+      } catch (error) {
+        if (!(error instanceof MentionApiError)) {
+          throw error;
+        }
+        return { content: [{ type: "text", text: updatedButUnreadableMessage(error.message) }] };
+      }
 
       logInfo("Alert updated", { accountId, alertId: alert_id });
 
       return {
-        content: [{ type: "text", text: JSON.stringify(alertSettings(data.alert)) }],
+        content: [{ type: "text", text: JSON.stringify(alertSettings(alert)) }],
       };
     }
   );
