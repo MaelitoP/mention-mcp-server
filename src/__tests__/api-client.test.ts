@@ -1063,6 +1063,46 @@ describe("errorReason", () => {
   ])("should stop reading $label once the reason is over the cap", ({ body, reason }) => {
     expect(errorReason(body)).toBe(reason);
   });
+
+  const message = "x".repeat(197);
+
+  it.each([
+    {
+      label: "15 MiB of spaces over many errors",
+      name: " ".repeat(15 * 1024 * 1024),
+      errors: Array(20).fill(message),
+      reason: `${`: ${message}\n`.repeat(10)}… [truncated]`,
+    },
+    {
+      label: "a long run of spaces before its text",
+      name: `${" ".repeat(2002)}${"x ".repeat(50_000)}`,
+      errors: ["Bad"],
+      reason: `${"x ".repeat(1000)}… [truncated]`,
+    },
+    {
+      label: "a leading space and an emoji at the cap",
+      name: ` ${"x".repeat(1999)}😀${"y".repeat(100_000)}`,
+      errors: ["Bad"],
+      reason: `${"x".repeat(1999)}… [truncated]`,
+    },
+  ])(
+    "should give the reason of a field name of $label without cleaning all of it",
+    ({ name, errors, reason: expected }) => {
+      const body = { form: { children: { [name]: { errors } } } };
+      const replace = vi.spyOn(RegExp.prototype, Symbol.replace);
+      let reason: string | undefined;
+      let cleaned = 0;
+      try {
+        reason = errorReason(body);
+        cleaned = replace.mock.calls.reduce((total, [text]) => total + text.length, 0);
+      } finally {
+        replace.mockRestore();
+      }
+
+      expect(reason).toBe(expected);
+      expect(Math.floor(cleaned / name.length)).toBe(0);
+    }
+  );
 });
 
 describe("apiPath", () => {

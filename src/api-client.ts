@@ -143,7 +143,9 @@ function* formErrors(
   }
   if (isRecord(node.children)) {
     for (const [name, child] of Object.entries(node.children)) {
-      yield* formErrors(child, path ? `${path}.${name}` : name, depth + 1);
+      // Two past the cap, since the reason can lose one character to its trim and one to a UTF-16 pair this cut splits.
+      const segment = singleSpacedPrefix(name, MAX_ERROR_TEXT_LENGTH + 2);
+      yield* formErrors(child, path ? `${path}.${segment}` : segment, depth + 1);
     }
   }
 }
@@ -198,8 +200,23 @@ function* reasonLines(body: unknown): Generator<string> {
   }
 }
 
+const SINGLE_SPACED_RUNS = /[\s\p{Cc}\p{Cf}\p{Cs}\p{Variation_Selector}]+/gu;
+
 function singleSpaced(text: string): string {
-  return text.replace(/[\s\p{Cc}\p{Cf}\p{Cs}\p{Variation_Selector}]+/gu, " ");
+  return text.replace(SINGLE_SPACED_RUNS, " ");
+}
+
+function singleSpacedPrefix(text: string, length: number): string {
+  let prefix = "";
+  let end = 0;
+  for (const run of text.matchAll(SINGLE_SPACED_RUNS)) {
+    if (prefix.length + run.index - end >= length) {
+      break;
+    }
+    prefix += `${text.slice(end, run.index)} `;
+    end = run.index + run[0].length;
+  }
+  return prefix + text.slice(end, end + length - prefix.length);
 }
 
 export function errorReason(body: unknown): string | undefined {
