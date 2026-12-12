@@ -372,6 +372,10 @@ export const UpdateAlertArgsSchema = z
         args.required_keywords === undefined &&
         args.excluded_keywords === undefined),
     "query_string cannot be combined with included_keywords, required_keywords or excluded_keywords"
+  )
+  .refine(
+    ({ alert_id, ...fields }) => Object.values(fields).some((value) => value !== undefined),
+    "Pass at least one field to change besides alert_id"
   );
 
 export const SetAlertPausedArgsSchema = z.object({
