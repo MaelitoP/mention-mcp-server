@@ -1688,7 +1688,6 @@ describe("MCP server", () => {
         {
           method: "PUT",
           body: JSON.stringify({ query: { type, [field]: value } }),
-          redirect: "manual",
           signal: anySignal,
         }
       );
@@ -1702,7 +1701,7 @@ describe("MCP server", () => {
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
         `/accounts/test-account/alerts/${basicAlert.id}`,
-        { method: "PUT", body: JSON.stringify(update), redirect: "manual", signal: anySignal }
+        { method: "PUT", body: JSON.stringify(update), signal: anySignal }
       );
       expect(result).toEqual(textResult(JSON.stringify({ ...basicAlertSettings, ...update })));
     });
@@ -1769,47 +1768,6 @@ describe("MCP server", () => {
       }
     );
 
-    it("should report a redirect as an error instead of following it", async () => {
-      const requests: string[] = [];
-      const mentionApi = createHttpServer((request, response) => {
-        requests.push(`${request.method} ${request.url}`);
-        if (request.url === "/accounts/me") {
-          response.end(JSON.stringify({ account: { id: "test-account" } }));
-        } else if (request.method === "PUT") {
-          response.writeHead(303, { Location: request.url }).end();
-        } else {
-          response.end(JSON.stringify({ alert: basicAlert }));
-        }
-      });
-      mentionApi.listen(0, "127.0.0.1");
-      await once(mentionApi, "listening");
-      onTestFinished(() => {
-        mentionApi.close();
-      });
-      const apiClient = new MentionAPIClient(
-        {
-          apiKey: "test-api-key",
-          apiBaseUrl: `http://127.0.0.1:${(mentionApi.address() as AddressInfo).port}`,
-          requestTimeout: 5000,
-          readOnly: false,
-        },
-        "1.0.0"
-      );
-      const realClient = await connect(apiClient);
-      onTestFinished(() => realClient.close());
-
-      const result = await realClient.callTool({
-        name: "update_alert",
-        arguments: { alert_id: basicAlert.id, name: "B" },
-      });
-
-      expect(result).toEqual(errorResult("HTTP 303: See Other"));
-      expect(requests).toEqual([
-        "GET /accounts/me",
-        `PUT /accounts/test-account/alerts/${basicAlert.id}`,
-      ]);
-    });
-
     it("should not send a parameter the tool does not declare", async () => {
       mockApiClient.makeRequest.mockResolvedValue({ alert: basicAlert });
 
@@ -1820,7 +1778,6 @@ describe("MCP server", () => {
         {
           method: "PUT",
           body: JSON.stringify({ name: "Renamed" }),
-          redirect: "manual",
           signal: anySignal,
         }
       );
@@ -2975,6 +2932,68 @@ describe("MCP server", () => {
       expect(result).toEqual(errorResult(message));
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
+  });
+
+  describe("redirects", () => {
+    it.each([
+      {
+        tool: "create_alert",
+        args: { group_id: "group-1", name: "Example Corp", included_keywords: ["A"] },
+        status: 303,
+        statusText: "See Other",
+        write: "POST /accounts/test-account/alerts",
+      },
+      {
+        tool: "update_alert",
+        args: { alert_id: basicAlert.id, name: "B" },
+        status: 307,
+        statusText: "Temporary Redirect",
+        write: `PUT /accounts/test-account/alerts/${basicAlert.id}`,
+      },
+      {
+        tool: "set_alert_paused",
+        args: { alert_id: basicAlert.id, paused: true },
+        status: 302,
+        statusText: "Found",
+        write: `POST /accounts/test-account/alerts/${basicAlert.id}/pause`,
+      },
+    ])(
+      "should fail $tool on an HTTP $status instead of following the redirect",
+      async ({ tool, args, status, statusText, write }) => {
+        const requests: string[] = [];
+        const mentionApi = createHttpServer((request, response) => {
+          requests.push(`${request.method} ${request.url}`);
+          if (request.url === "/accounts/me") {
+            response.end(JSON.stringify({ account: { id: "test-account" } }));
+          } else if (request.method === "GET") {
+            response.end(JSON.stringify({ alert: basicAlert }));
+          } else {
+            response.writeHead(status, { Location: request.url }).end();
+          }
+        });
+        mentionApi.listen(0, "127.0.0.1");
+        await once(mentionApi, "listening");
+        onTestFinished(() => {
+          mentionApi.close();
+        });
+        const apiClient = new MentionAPIClient(
+          {
+            apiKey: "test-api-key",
+            apiBaseUrl: `http://127.0.0.1:${(mentionApi.address() as AddressInfo).port}`,
+            requestTimeout: 5000,
+            readOnly: false,
+          },
+          "1.0.0"
+        );
+        const realClient = await connect(apiClient);
+        onTestFinished(() => realClient.close());
+
+        const result = await realClient.callTool({ name: tool, arguments: args });
+
+        expect(result).toEqual(errorResult(`HTTP ${status}: ${statusText}`));
+        expect(requests).toEqual(["GET /accounts/me", write]);
+      }
+    );
   });
 
   describe("alert ids", () => {

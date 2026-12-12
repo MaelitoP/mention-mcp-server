@@ -168,7 +168,10 @@ export class MentionAPIClient {
     this.userAgent = `mention-mcp-server/${serverVersion}`;
   }
 
-  async makeRequest(endpoint: string, options: RequestInit = {}): Promise<unknown> {
+  async makeRequest(
+    endpoint: string,
+    options: Omit<RequestInit, "redirect"> = {}
+  ): Promise<unknown> {
     const url = `${this.config.apiBaseUrl}${endpoint}`;
     const requestOrigin = URL.canParse(url) ? new URL(url).origin : null;
     if (requestOrigin !== this.apiOrigin) {
@@ -177,13 +180,16 @@ export class MentionAPIClient {
       );
     }
     const requestId = Math.random().toString(36).substring(7);
+    const method = options.method ?? "GET";
 
-    logDebug("Making API request", { requestId, endpoint, method: options.method || "GET" });
+    logDebug("Making API request", { requestId, endpoint, method });
 
     const timeoutSignal = AbortSignal.timeout(this.config.requestTimeout);
     try {
       const response = await fetch(url, {
         ...options,
+        // Node returns a 3xx as is: following it would re-send a write, or turn it into a GET.
+        redirect: method === "GET" ? "follow" : "manual",
         signal: options.signal ? AbortSignal.any([timeoutSignal, options.signal]) : timeoutSignal,
         headers: {
           Authorization: `Bearer ${this.config.apiKey}`,

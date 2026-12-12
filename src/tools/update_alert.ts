@@ -72,8 +72,6 @@ export function registerUpdateAlertTool(server: McpServer, apiClient: MentionAPI
         response = await apiClient.makeRequest(endpoint, {
           method: "PUT",
           body: JSON.stringify(requestBody),
-          // Node returns a 3xx as is: following it would re-send the update, or turn a 303 into a GET.
-          redirect: "manual",
           signal: ctx.mcpReq.signal,
         });
       } catch (error) {
