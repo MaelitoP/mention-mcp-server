@@ -573,6 +573,11 @@ const NumberOrInfinitySchema = z.union([
   z.literal([Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]),
 ]);
 
+// JSON.stringify writes ±Infinity and NaN as null, which an array still gets in their place.
+export function omitInfinity(_key: string, value: unknown): unknown {
+  return typeof value === "number" && !Number.isFinite(value) ? undefined : value;
+}
+
 export const MentionsResponseSchema = z.object({
   mentions: z.array(
     z.object({
@@ -775,7 +780,9 @@ export const StatsAlertIdsResponseSchema = z.looseObject({
     }),
 });
 
-export const MentionsPerIntervalSchema = z.looseObject({ data: z.record(z.string(), z.number()) });
+export const MentionsPerIntervalSchema = z.looseObject({
+  data: z.record(z.string(), NumberOrInfinitySchema),
+});
 
 export const PerIntervalSeriesSchema = z.looseObject({ data: z.record(z.string(), z.unknown()) });
 

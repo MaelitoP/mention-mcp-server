@@ -6,6 +6,7 @@ import {
   type MentionsResponse,
   MentionsResponseSchema,
   mentionsDateTime,
+  omitInfinity,
   type SearchMentionsArgs,
   SearchMentionsArgsSchema,
 } from "../types.js";
@@ -76,11 +77,6 @@ function permalink(mention: Mention): string | undefined {
     return `https://www.facebook.com/${comment[1]}?comment_id=${comment[2]}`;
   }
   return undefined;
-}
-
-// An out-of-range response number parses as ±Infinity, which JSON.stringify writes as null.
-function omitInfinity(_key: string, value: unknown) {
-  return typeof value === "number" && !Number.isFinite(value) ? undefined : value;
 }
 
 function compactMention(mention: Mention) {
