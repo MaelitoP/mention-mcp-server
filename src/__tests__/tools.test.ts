@@ -1318,18 +1318,13 @@ describe("MCP server", () => {
       expect(vi.mocked(logWarn).mock.calls).toEqual([
         [
           warning,
-          {
-            alert: "the alert at position 3 on this page of the Mention API response",
-            issues: [expect.objectContaining({ path: [] })],
-          },
+          [expect.objectContaining({ path: [] })],
+          { alert: "the alert at position 3 on this page of the Mention API response" },
         ],
         [
           warning,
-          {
-            alert: "alert 2000004",
-            id: '"2000004"',
-            issues: [expect.objectContaining({ path: ["name"] })],
-          },
+          [expect.objectContaining({ path: ["name"] })],
+          { alert: "alert 2000004", id: '"2000004"' },
         ],
       ]);
       expect(logInfo).toHaveBeenCalledExactlyOnceWith("Alerts listed", {
@@ -1396,8 +1391,37 @@ describe("MCP server", () => {
       });
       expect(logWarn).toHaveBeenCalledExactlyOnceWith(
         "Unexpected alert in a Mention API alert list",
+        [expect.objectContaining({ path: ["id"] })],
         expect.objectContaining({ id: loggedId })
       );
+    });
+
+    it("should log the issues of a left-out alert as an error cut at 2000 characters of JSON", async () => {
+      const actual = await vi.importActual<typeof import("../logger.js")>("../logger.js");
+      vi.mocked(logWarn).mockImplementationOnce(actual.logWarn);
+      const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+      onTestFinished(() => stderr.mockRestore());
+      mockApiClient.makeRequest.mockResolvedValue({
+        alerts: [{ id: "1", name: "A", query: { type: "basic" }, languages: Array(50).fill(1) }],
+      });
+
+      await callTool("list_alerts", {});
+
+      const entries = stderr.mock.calls.map(([chunk]) => JSON.parse(String(chunk)));
+      expect(entries).toEqual([
+        {
+          time: expect.any(String),
+          level: "warn",
+          msg: "Unexpected alert in a Mention API alert list",
+          context: { alert: "alert 1", id: '"1"' },
+          error: {
+            truncated: true,
+            length: expect.any(Number),
+            json: expect.stringMatching(/^\[\{.*"path":\["languages",0\]/),
+          },
+        },
+      ]);
+      expect(entries[0].error.json).toHaveLength(2000);
     });
 
     it("should leave out a quota_used that is out of range or not a number instead of failing the page", async () => {

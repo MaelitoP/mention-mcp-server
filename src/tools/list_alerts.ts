@@ -72,10 +72,9 @@ function parseAlerts(items: unknown[]) {
         ? `the alert at position ${index + 1} on this page of the Mention API response`
         : `alert ${id}`;
     const rawId = typeof item === "object" && item !== null && "id" in item ? item.id : undefined;
-    logWarn("Unexpected alert in a Mention API alert list", {
+    logWarn("Unexpected alert in a Mention API alert list", result.error.issues, {
       alert: label,
       id: idForLog(rawId),
-      issues: result.error.issues,
     });
     leftOut.push(withFirstIssuePath(label, result.error));
   }

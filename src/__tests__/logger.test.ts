@@ -348,11 +348,31 @@ describe("Logger", () => {
 
     logDebug("Making API request", { attempt: 1 });
     logInfo("Tool call started", { attempt: 1 });
-    logWarn("Rate limited", { attempt: 1 });
+    logWarn("Rate limited", undefined, { attempt: 1 });
 
     expect(entries().map((entry) => ({ level: entry.level, context: entry.context }))).toEqual(
       expected.map((expectedLevel) => ({ level: expectedLevel, context: { attempt: 1 } }))
     );
+  });
+
+  it("should log the error of a warning as it logs that of an error, and no error when it has none", () => {
+    const { entries } = captureOutput();
+
+    logWarn("Unexpected alert in a Mention API alert list", new Error("boom"), {
+      alert: "alert 1",
+    });
+    logWarn("Rate limited", undefined, { attempt: 1 });
+
+    expect(entries()).toEqual([
+      {
+        time: expect.any(String),
+        level: "warn",
+        msg: "Unexpected alert in a Mention API alert list",
+        context: { alert: "alert 1" },
+        error: { name: "Error", message: "boom", stack: expect.any(String) },
+      },
+      { time: expect.any(String), level: "warn", msg: "Rate limited", context: { attempt: 1 } },
+    ]);
   });
 
   it("should cut each string of the context over 2000 characters, at any depth", () => {

@@ -41,7 +41,10 @@ function write(level: Level, msg: string, fields: Fields) {
     return;
   }
 
-  process.stderr.write(`${serialize(new Date().toISOString(), level, msg, fields)}\n`);
+  const error = errorForLog(fields.error);
+  process.stderr.write(
+    `${serialize(new Date().toISOString(), level, msg, { ...fields, error })}\n`
+  );
 }
 
 const MAX_CAUSE_DEPTH = 5;
@@ -134,15 +137,15 @@ function errorForLog(error: unknown) {
 }
 
 export function logError(message: string, error?: unknown, context?: Record<string, unknown>) {
-  write("error", message, { context, error: errorForLog(error) });
+  write("error", message, { context, error });
 }
 
 export function logInfo(message: string, context?: Record<string, unknown>) {
   write("info", message, { context });
 }
 
-export function logWarn(message: string, context?: Record<string, unknown>) {
-  write("warn", message, { context });
+export function logWarn(message: string, error?: unknown, context?: Record<string, unknown>) {
+  write("warn", message, { context, error });
 }
 
 export function logDebug(message: string, context?: Record<string, unknown>) {
