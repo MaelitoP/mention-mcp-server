@@ -414,9 +414,8 @@ const MentionsDateTimeSchema = z
   .refine(startsWithCalendarDate, { error: NOT_A_CALENDAR_DATE, abort: true });
 
 export function mentionsDateTime(value: string, dayOffsetIfDateOnly: 0 | 1): string {
-  return value.length === 10
-    ? new Date(Date.parse(value) + dayOffsetIfDateOnly * 86_400_000).toISOString()
-    : value;
+  const dayOffset = value.length === 10 ? dayOffsetIfDateOnly : 0;
+  return new Date(Date.parse(value) + dayOffset * 86_400_000).toISOString();
 }
 
 const EXCLUSIVE_MENTION_FILTERS = [
@@ -450,10 +449,10 @@ export const SearchMentionsArgsSchema = z
       "The alert whose mentions to search: an alert id from list_alerts"
     ),
     from: MentionsDateTimeSchema.optional().describe(
-      "First day to include (2026-11-01, from 00:00 UTC), or a date-time with Z or an offset (2026-11-01T08:00:00+01:00) at or after which mentions were published"
+      "First day to include (2026-11-01, from 00:00 UTC), or a date-time with Z or an offset (2026-11-01T08:00:00+01:00), with optional fractional seconds of up to 3 digits, at or after which mentions were published"
     ),
     to: MentionsDateTimeSchema.optional().describe(
-      "Last day to include (2026-11-30, until 24:00 UTC), or a date-time with Z or an offset before which mentions were published"
+      "Last day to include (2026-11-30, until 24:00 UTC), or a date-time with Z or an offset, with optional fractional seconds of up to 3 digits, before which mentions were published"
     ),
     tone: z
       .array(z.number().int().min(-1).max(1))

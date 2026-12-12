@@ -2321,14 +2321,14 @@ describe("MCP server", () => {
       {
         args: {
           from: "2026-11-01T00:30:00+01:00",
-          to: "2026-11-30",
+          to: "2026-11-30T23:59:59Z",
           source: "news",
           sort: "published_at",
           limit: 50,
         },
         query: [
-          ["before_date", "2026-12-01T00:00:00.000Z"],
-          ["not_before_date", "2026-11-01T00:30:00+01:00"],
+          ["before_date", "2026-11-30T23:59:59.000Z"],
+          ["not_before_date", "2026-10-31T23:30:00.000Z"],
           ["source", "news"],
           ["sort", "published_at"],
           ["limit", "50"],
@@ -2337,8 +2337,16 @@ describe("MCP server", () => {
       {
         args: { from: "2026-11-01T00:00:00+23:59", to: "2026-11-30T23:59:59-23:59" },
         query: [
-          ["before_date", "2026-11-30T23:59:59-23:59"],
-          ["not_before_date", "2026-11-01T00:00:00+23:59"],
+          ["before_date", "2026-12-01T23:58:59.000Z"],
+          ["not_before_date", "2026-10-31T00:01:00.000Z"],
+          ["limit", "20"],
+        ],
+      },
+      {
+        args: { from: "2026-11-01T00:00:00.05Z", to: "2026-11-01T00:00:00.1Z" },
+        query: [
+          ["before_date", "2026-11-01T00:00:00.100Z"],
+          ["not_before_date", "2026-11-01T00:00:00.050Z"],
           ["limit", "20"],
         ],
       },
