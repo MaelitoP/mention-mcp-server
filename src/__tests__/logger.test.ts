@@ -123,6 +123,8 @@ describe("Logger", () => {
 
   const { proxy: revoked, revoke } = Proxy.revocable(new Error("boom"), {});
   revoke();
+  const { proxy: revokedList, revoke: revokeList } = Proxy.revocable<unknown[]>([], {});
+  revokeList();
 
   it.each([
     {
@@ -175,6 +177,11 @@ describe("Logger", () => {
       },
     },
     {
+      label: "an aggregate error whose errors are a revoked proxy",
+      cause: Object.assign(new AggregateError([], "retrying"), { errors: revokedList }),
+      logged: { name: "AggregateError", message: "retrying", errors: { unreadable: true } },
+    },
+    {
       label: "an aggregate error whose errors are not an array",
       cause: Object.assign(new AggregateError([], "retrying"), { errors: null }),
       logged: { name: "AggregateError", message: "retrying" },
@@ -182,11 +189,6 @@ describe("Logger", () => {
     {
       label: "an error with a throwing message getter",
       cause: withThrowingGetter(new Error("boom"), "message"),
-      logged: { unreadable: true },
-    },
-    {
-      label: "an aggregate error whose error has a throwing name getter",
-      cause: new AggregateError([withThrowingGetter(new Error("boom"), "name")], ""),
       logged: { unreadable: true },
     },
     {
@@ -229,6 +231,12 @@ describe("Logger", () => {
     withThrowingGetter(new Error("retrying"), "cause")
   );
 
+  const withUnreadableErrors = new AggregateError(
+    [refused("::1"), withThrowingGetter(new Error("boom"), "name"), refused("10.0.0.1")],
+    ""
+  );
+  withThrowingGetter(withUnreadableErrors.errors, "2");
+
   it.each([
     { label: "loops", error: looping, cut: { truncated: true } },
     { label: "ends at the fifth cause", error: fiveCausesDeep, cut: undefined },
@@ -258,9 +266,17 @@ describe("Logger", () => {
       logged: { unreadable: true },
     },
     {
-      label: "an error with a throwing stack getter",
-      error: withThrowingGetter(new Error("Request failed"), "stack"),
-      logged: { unreadable: true },
+      label: "a fetch failure with a throwing stack getter",
+      error: withThrowingGetter(
+        new TypeError("fetch failed", { cause: refused("127.0.0.1") }),
+        "stack"
+      ),
+      logged: {
+        name: "TypeError",
+        message: "fetch failed",
+        cause: loggedRefused("127.0.0.1"),
+        stack: { unreadable: true },
+      },
     },
     {
       label: "an error with a throwing cause getter",
@@ -275,15 +291,23 @@ describe("Logger", () => {
     {
       label: "an aggregate error with a throwing errors getter",
       error: withThrowingGetter(new AggregateError([], "retrying"), "errors"),
-      logged: { unreadable: true },
+      logged: {
+        name: "AggregateError",
+        message: "retrying",
+        errors: { unreadable: true },
+        stack: expect.any(String),
+      },
     },
     {
-      label: "an aggregate error whose error has a throwing name getter",
-      error: new AggregateError(
-        [refused("::1"), withThrowingGetter(new Error("boom"), "name")],
-        ""
-      ),
-      logged: { unreadable: true },
+      label:
+        "an aggregate error whose second error has a throwing name getter and whose third error cannot be read",
+      error: withUnreadableErrors,
+      logged: {
+        name: "AggregateError",
+        message: "",
+        errors: [loggedRefused("::1"), { unreadable: true }, { unreadable: true }],
+        stack: expect.any(String),
+      },
     },
     {
       label: "an error whose message is not a string and cannot be encoded",
