@@ -409,10 +409,10 @@ const NOT_A_CALENDAR_DATE =
 const MentionsDateTimeSchema = z
   .string()
   .regex(
-    /^[12]\d{3}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d))?$/,
+    /^[12]\d{3}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,3})?(Z|[+-]([01]\d|2[0-3]):[0-5]\d))?$/,
     {
       error:
-        "Expected a date (2026-11-01) or a date-time with Z or an offset (2026-11-01T08:00:00+01:00), in the years 1000 to 2999, with a time from 00:00:00 to 23:59:59 and an offset from -23:59 to +23:59",
+        "Expected a date (2026-11-01) or a date-time with Z or an offset (2026-11-01T08:00:00+01:00), in the years 1000 to 2999, with a time from 00:00:00 to 23:59:59, optional fractional seconds of up to 3 digits and an offset from -23:59 to +23:59",
       abort: true,
     }
   )
@@ -602,7 +602,7 @@ const StatsDateSchema = z
   .string()
   .regex(/^[12]\d{3}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?Z?)?$/, {
     error:
-      "Expected a date (2026-11-01) or a date-time (2026-11-01T08:00:00), optionally ending in Z, in the years 1000 to 2999, with a time from 00:00:00 to 23:59:59",
+      "Expected a date (2026-11-01) or a date-time (2026-11-01T08:00:00) with optional fractional seconds and an optional trailing Z, in the years 1000 to 2999, with a time from 00:00:00 to 23:59:59",
     abort: true,
   })
   .refine(startsWithCalendarDate, { error: NOT_A_CALENDAR_DATE, abort: true });
