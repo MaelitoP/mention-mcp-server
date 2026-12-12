@@ -1,5 +1,11 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { apiPath, type MentionApiClient, MentionApiError, parseResponse } from "../api-client.js";
+import {
+  apiPath,
+  type MentionApiClient,
+  MentionApiError,
+  parseResponse,
+  safeParseAbortEarly,
+} from "../api-client.js";
 import { logError, logInfo } from "../logger.js";
 import {
   type GetAlertStatsArgs,
@@ -68,7 +74,10 @@ function withoutRangeEndBucket(response: StatsResponse, rangeEnd: string): Stats
     ),
   };
   for (const alertStats of Object.values(copy.stats)) {
-    const mentions = MentionsPerIntervalSchema.safeParse(alertStats.mentions_per_interval);
+    const mentions = safeParseAbortEarly(
+      MentionsPerIntervalSchema,
+      alertStats.mentions_per_interval
+    );
     if (!mentions.success || mentions.data.data[rangeEnd] !== 0) continue;
     const data = withoutDay(mentions.data.data, rangeEnd);
     const counts = Object.values(data);
@@ -80,7 +89,7 @@ function withoutRangeEndBucket(response: StatsResponse, rangeEnd: string): Stats
       min: counts.length === 0 ? 0 : Math.min(...counts),
     };
     for (const name of TONES_AND_REACH_SERIES) {
-      const series = PerIntervalSeriesSchema.safeParse(alertStats[name]);
+      const series = safeParseAbortEarly(PerIntervalSeriesSchema, alertStats[name]);
       if (!series.success) continue;
       alertStats[name] = { ...series.data, data: withoutDay(series.data.data, rangeEnd) };
     }
