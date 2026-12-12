@@ -194,7 +194,8 @@ export const AlertsResponseSchema = z.object({
 
 export const AlertResponseSchema = z.object({ alert: AlertSchema });
 
-export const AlertIdSchema = z.object({ id: z.union([z.string(), z.number()]) });
+// .int() also rejects a number beyond Number.MAX_SAFE_INTEGER, which JSON.parse may have rounded to another alert's id.
+export const AlertIdSchema = z.object({ id: z.union([z.string(), z.number().int()]) });
 
 export const AlertIdResponseSchema = z.object({ alert: AlertIdSchema });
 
