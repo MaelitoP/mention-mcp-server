@@ -2895,6 +2895,8 @@ describe("MCP server", () => {
       { args: { timezone: "IST" } },
       { args: { timezone: "+01:00" } },
       { args: { timezone: "europe/berlin" } },
+      { args: { timezone: "Europe/berlin" } },
+      { args: { timezone: "EUROPE/BERLIN" } },
     ])("should reject timezone with $args", async ({ args }) => {
       const result = await callTool("get_alert_stats", {
         alerts: ["2000123"],

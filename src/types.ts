@@ -602,11 +602,12 @@ const StatsDateSchema = z
   .refine(startsWithCalendarDate, { error: NOT_A_CALENDAR_DATE, abort: true });
 
 // Intl alone also accepts abbreviations such as PST, offsets such as +01:00 and any letter case.
+// It resolves some names to older ones, such as Asia/Kolkata to Asia/Calcutta.
 function isTimeZone(value: string): boolean {
   if (value !== "UTC" && !/^[A-Z][A-Za-z_-]+(\/[A-Za-z0-9_+-]+)+$/.test(value)) return false;
   try {
-    new Intl.DateTimeFormat("en-US", { timeZone: value });
-    return true;
+    const { timeZone } = new Intl.DateTimeFormat("en-US", { timeZone: value }).resolvedOptions();
+    return timeZone === value || timeZone.toLowerCase() !== value.toLowerCase();
   } catch {
     return false;
   }
