@@ -30,7 +30,7 @@ The CI workflow (`.github/workflows/ci.yml`) runs `npm ci` and `npm run ci` on e
 
 ### Editor setup
 
-TypeScript 7 no longer ships `tsserver`, so an editor that loads the project's TypeScript through it reports false errors such as "Cannot find name 'Promise'". Configure the editor to start `npx tsc --lsp --stdio` from the repository root as its TypeScript language server instead: it runs the project's TypeScript 7. The equivalent VS Code setting has not been checked.
+TypeScript 7 no longer ships `tsserver`, so an editor that loads the project's TypeScript through it reports false errors such as "Cannot find name 'Promise'". Configure the editor to start `node_modules/.bin/tsc --lsp --stdio` from the repository root as its TypeScript language server instead: it runs the project's TypeScript 7, which `npm install` puts there. Do not start it with `npx tsc`: without `node_modules`, `npx` downloads the unrelated npm package `tsc`, and does not ask first when an editor starts it. The equivalent VS Code setting has not been checked.
 
 ### Upgrading Biome
 
