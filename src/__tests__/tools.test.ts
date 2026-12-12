@@ -298,6 +298,10 @@ describe("MCP server", () => {
         ["properties", "author_influence.score", "pattern"],
         "^(\\d+:\\d*|:\\d+)$"
       );
+      expect(getAlertStats?.inputSchema).toHaveProperty(
+        "properties.timezone.pattern",
+        "^(UTC|[A-Z][A-Za-z_-]+(\\/[A-Z][A-Za-z0-9_+-]*)+)$"
+      );
       expect(getAlertStats?.inputSchema).not.toHaveProperty("properties.important");
       expect(getAlertStats?.inputSchema).not.toHaveProperty("properties.week_day_by_hour_stats");
     });
@@ -3251,6 +3255,10 @@ describe("MCP server", () => {
     const scoreFormatError =
       "Expected min:max in whole numbers, with a minimum, a maximum or both, such as 50:100, 30: or :90";
     const scoreOrderError = "Expected a minimum not above the maximum";
+    const timezoneFormatError =
+      "Expected UTC or an IANA Area/Location name in its exact letter case, such as Europe/Berlin, not Europe/berlin; abbreviations such as CEST or PST and offsets such as +01:00 are not accepted";
+    const timezoneNameError =
+      "Expected a name in the current IANA time zone database, in its exact letter case, such as Europe/Berlin, not EUROPE/BERLIN";
 
     it("should reject a date-time with an offset", async () => {
       const result = await callTool("get_alert_stats", {
@@ -3267,9 +3275,23 @@ describe("MCP server", () => {
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
 
+    async function expectTimezoneRejected(args: { timezone: string; to?: string }, error: string) {
+      const result = await callTool("get_alert_stats", {
+        alerts: ["2000123"],
+        interval: "P1D",
+        ...args,
+      });
+
+      expect(result).toEqual(
+        errorResult(
+          `Input validation error: Invalid arguments for tool get_alert_stats: timezone: ${error}`
+        )
+      );
+      expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
+      expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
+    }
+
     it.each([
-      { args: { timezone: "Mars/Olympus" } },
-      { args: { timezone: "Mars/Olympus", to: "2026-11-20" } },
       { args: { timezone: "CEST" } },
       { args: { timezone: "CEST", to: "2026-11-20" } },
       { args: { timezone: "PST" } },
@@ -3279,28 +3301,27 @@ describe("MCP server", () => {
       { args: { timezone: "+01:00" } },
       { args: { timezone: "europe/berlin" } },
       { args: { timezone: "Europe/berlin" } },
-      { args: { timezone: "EUROPE/BERLIN" } },
-      { args: { timezone: "Europe/BERLIN" } },
       { args: { timezone: "Asia/kolkata" } },
       { args: { timezone: "Europe/kyiv" } },
       { args: { timezone: "Etc/utc" } },
       { args: { timezone: "America/argentina/Buenos_Aires" } },
       { args: { timezone: "America/Argentina/buenos_aires" } },
-    ])("should reject timezone $args.timezone with $args", async ({ args }) => {
-      const result = await callTool("get_alert_stats", {
-        alerts: ["2000123"],
-        interval: "P1D",
-        ...args,
-      });
+    ])("should reject the form of timezone $args.timezone with $args", ({ args }) =>
+      expectTimezoneRejected(args, timezoneFormatError)
+    );
 
-      expect(result).toEqual(
-        errorResult(
-          "Input validation error: Invalid arguments for tool get_alert_stats: timezone: Expected UTC or an IANA Area/Location name in its exact letter case, such as Europe/Berlin, not Europe/berlin; abbreviations such as CEST or PST and offsets such as +01:00 are not accepted"
-        )
-      );
-      expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
-      expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
-    });
+    it.each([
+      { args: { timezone: "Mars/Olympus" } },
+      { args: { timezone: "Mars/Olympus", to: "2026-11-20" } },
+      { args: { timezone: "EUROPE/BERLIN" } },
+      { args: { timezone: "Europe/BERLIN" } },
+      { args: { timezone: "SystemV/AST4" } },
+      { args: { timezone: "SystemV/EST5EDT" } },
+      { args: { timezone: "US/Pacific-New" } },
+      { args: { timezone: "Canada/EAST-SASKATCHEWAN" } },
+    ])("should reject the name of timezone $args.timezone with $args", ({ args }) =>
+      expectTimezoneRejected(args, timezoneNameError)
+    );
 
     it.each([
       [{ from: "2026-11-11T00:00:00", to: "2026-11-10T23:59:59" }, "from cannot be after to"],
@@ -3385,6 +3406,18 @@ describe("MCP server", () => {
         from: "2026-11-20",
         to: "2026-11-26",
         extraQuery: [["timezone", "Australia/NSW"]],
+      },
+      {
+        args: { timezone: "US/Pacific" },
+        from: "2026-11-19",
+        to: "2026-11-25",
+        extraQuery: [["timezone", "US/Pacific"]],
+      },
+      {
+        args: { timezone: "Canada/Saskatchewan" },
+        from: "2026-11-19",
+        to: "2026-11-25",
+        extraQuery: [["timezone", "Canada/Saskatchewan"]],
       },
       {
         args: { timezone: "Europe/Berlin" },

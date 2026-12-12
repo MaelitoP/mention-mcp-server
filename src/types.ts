@@ -626,9 +626,12 @@ const StatsDateSchema = z
   })
   .refine(startsWithCalendarDate, { error: NOT_A_CALENDAR_DATE, abort: true });
 
-// Intl also accepts abbreviations, offsets and any case, and resolves some names to other names, such as Asia/Kolkata to Asia/Calcutta, so for those only each segment's leading capital checks the case.
-function isTimeZone(value: string): boolean {
-  if (value !== "UTC" && !/^[A-Z][A-Za-z_-]+(\/[A-Z][A-Za-z0-9_+-]*)+$/.test(value)) return false;
+// ICU accepts these names, which tzdata no longer has; matched in any letter case, as Intl resolves two of them to other names.
+const ICU_ONLY_TIME_ZONES = /^(SystemV\/.+|US\/Pacific-New|Canada\/East-Saskatchewan)$/i;
+
+// Runs after the timezone .regex: Intl also accepts abbreviations such as EST, and resolves some names to others, such as Asia/Kolkata to Asia/Calcutta, whose case only that regex's leading capitals check.
+function isKnownTimeZone(value: string): boolean {
+  if (ICU_ONLY_TIME_ZONES.test(value)) return false;
   try {
     const { timeZone } = new Intl.DateTimeFormat("en-US", { timeZone: value }).resolvedOptions();
     return timeZone === value || timeZone.toLowerCase() !== value.toLowerCase();
@@ -656,9 +659,14 @@ export const GetAlertStatsArgsSchema = z
     ),
     timezone: z
       .string()
+      .regex(/^(UTC|[A-Z][A-Za-z_-]+(\/[A-Z][A-Za-z0-9_+-]*)+)$/, {
+        error:
+          "Expected UTC or an IANA Area/Location name in its exact letter case, such as Europe/Berlin, not Europe/berlin; abbreviations such as CEST or PST and offsets such as +01:00 are not accepted",
+        abort: true,
+      })
       .refine(
-        isTimeZone,
-        "Expected UTC or an IANA Area/Location name in its exact letter case, such as Europe/Berlin, not Europe/berlin; abbreviations such as CEST or PST and offsets such as +01:00 are not accepted"
+        isKnownTimeZone,
+        "Expected a name in the current IANA time zone database, in its exact letter case, such as Europe/Berlin, not EUROPE/BERLIN"
       )
       .optional()
       .describe(
