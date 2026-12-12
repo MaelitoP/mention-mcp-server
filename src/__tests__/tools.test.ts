@@ -65,6 +65,11 @@ function errorResult(text: string | RegExp) {
 
 const blankQueryStringError = "Expected a query with a character other than whitespace";
 
+const retryWarning = "Do not call create_alert again for it: call list_alerts to find it.";
+
+const updatedButUnreadableNote =
+  "The API accepted the update, so it was probably saved, but the updated alert could not be read; get_alert may fail on it too. Do not repeat this update.";
+
 const defaultSources = [
   "web",
   "news",
@@ -534,6 +539,30 @@ describe("MCP server", () => {
 
       expect(result).toEqual(errorResult(message));
     });
+
+    it.each([
+      {
+        tool: "create_alert",
+        args: createArgs,
+        note: `The alert was probably created anyway. ${retryWarning}`,
+      },
+      { tool: "update_alert", args: updateArgs, note: updatedButUnreadableNote },
+    ])(
+      "should keep $tool's note when parsing the accepted alert throws an error other than a MentionApiError",
+      async ({ tool, args, note }) => {
+        vi.mocked(logError).mockImplementationOnce(() => {
+          throw new RangeError("Maximum call stack size exceeded");
+        });
+        onTestFinished(() => {
+          vi.mocked(logError).mockReset();
+        });
+        mockApiClient.makeRequest.mockResolvedValue({ alert: {} });
+
+        const result = await callTool(tool, args);
+
+        expect(result).toEqual(textResult(`Maximum call stack size exceeded\n${note}`));
+      }
+    );
 
     const alert = { id: "2000001", name: "A", query: { type: "basic", included_keywords: ["A"] } };
     const statsArgs = { alerts: [alert.id], from: "2026-11-01", to: "2026-11-07", interval: "P1D" };
@@ -1982,8 +2011,6 @@ describe("MCP server", () => {
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
 
-    const retryWarning = "Do not call create_alert again for it: call list_alerts to find it.";
-
     it.each([
       {
         name: "an alert of unexpected shape",
@@ -2089,9 +2116,6 @@ describe("MCP server", () => {
       );
       expect(result).toEqual(textResult(JSON.stringify({ ...basicAlertSettings, ...update })));
     });
-
-    const updatedButUnreadableNote =
-      "The API accepted the update, so it was probably saved, but the updated alert could not be read; get_alert may fail on it too. Do not repeat this update.";
 
     it.each([
       {
@@ -2941,12 +2965,17 @@ describe("MCP server", () => {
       {
         rejected: "a key that is not an alert id, before an alert_id other than its key",
         stats: { "2000123": { alert_id: 1 }, [`"${"x".repeat(150)}`]: {} },
-        issue: { path: ["stats"], params: { key: JSON.stringify(`"${"x".repeat(99)}`) } },
+        issue: {
+          message: "Expected alert ids as keys: 1 to 20 digits without a leading zero",
+          path: ["stats"],
+          params: { key: JSON.stringify(`"${"x".repeat(99)}`) },
+        },
       },
       {
         rejected: "an alert_id that is not an alert id",
         stats: { "2000123": { alert_id: "y".repeat(150) } },
         issue: {
+          message: "Expected alert_id to be its key",
           path: ["stats", "2000123", "alert_id"],
           params: { returnedAlertId: JSON.stringify("y".repeat(100)) },
         },
