@@ -320,6 +320,24 @@ describe("Logger", () => {
     );
   });
 
+  it("should cut each string of the context over 2000 characters, at any depth", () => {
+    const { entries } = captureOutput();
+
+    logInfo("Tool call finished", {
+      endpoint: `?q=${"q".repeat(1998)}`,
+      cursor: "c".repeat(2000),
+      count: 3,
+      issues: [{ message: `${"z".repeat(1999)}😀`, path: ["alerts", 0] }],
+    });
+
+    expect(entries()[0].context).toEqual({
+      endpoint: `?q=${"q".repeat(1997)}… [truncated]`,
+      cursor: "c".repeat(2000),
+      count: 3,
+      issues: [{ message: `${"z".repeat(1999)}… [truncated]`, path: ["alerts", 0] }],
+    });
+  });
+
   it.each([
     { label: "has a cycle", context: circular },
     {
