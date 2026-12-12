@@ -125,11 +125,11 @@ describe("MCP server", () => {
 
     const result = await eraClient.callTool({
       name: "set_alert_paused",
-      arguments: { alert_id: "alert-123", paused: true },
+      arguments: { alert_id: "2000123", paused: true },
     });
 
     expect(eraClient.getNegotiatedProtocolVersion()).toBe(version);
-    expect(result).toMatchObject(textResult("Alert alert-123 paused."));
+    expect(result).toMatchObject(textResult("Alert 2000123 paused."));
   });
 
   describe("tools/list", () => {
@@ -295,8 +295,8 @@ describe("MCP server", () => {
     });
 
     const rangeToolArgs = {
-      search_mentions: { alert_id: "alert-1" },
-      get_alert_stats: { alerts: ["alert-1"], interval: "P1D" },
+      search_mentions: { alert_id: "2000001" },
+      get_alert_stats: { alerts: ["2000001"], interval: "P1D" },
     };
 
     it.each([
@@ -1002,7 +1002,7 @@ describe("MCP server", () => {
             query: { monitored_website: {} },
           },
           null,
-          { id: "Az_-4", name: null, query: { type: "basic" } },
+          { id: "2000004", name: null, query: { type: "basic" } },
           { id: "5", name: "E", query: { type: "basic" } },
         ],
         _links: { more: { params: { cursor: "page2" } } },
@@ -1014,7 +1014,7 @@ describe("MCP server", () => {
         content: [
           {
             type: "text",
-            text: "Left out of alerts because of an unexpected shape in the Mention API response: the alert at position 3, alert Az_-4 (name).",
+            text: "Left out of alerts because of an unexpected shape in the Mention API response: the alert at position 3, alert 2000004 (name).",
           },
           {
             type: "text",
@@ -1035,7 +1035,10 @@ describe("MCP server", () => {
           warning,
           { alert: "the alert at position 3", issues: [expect.objectContaining({ path: [] })] },
         ],
-        [warning, { alert: "alert Az_-4", issues: [expect.objectContaining({ path: ["name"] })] }],
+        [
+          warning,
+          { alert: "alert 2000004", issues: [expect.objectContaining({ path: ["name"] })] },
+        ],
       ]);
       expect(logInfo).toHaveBeenCalledExactlyOnceWith("Alerts listed", {
         accountId: "test-account",
@@ -1055,6 +1058,11 @@ describe("MCP server", () => {
       {
         name: "by its position when the other alert tools would reject its id",
         alert: { id: "4, alert 6", name: "D", query: {} },
+        note: "the alert at position 1 (id)",
+      },
+      {
+        name: "by its position when its id is a word, not digits",
+        alert: { id: "stats", name: "S", query: {} },
         note: "the alert at position 1 (id)",
       },
     ])("should name a left-out alert $name", async ({ alert, note }) => {
@@ -1533,10 +1541,10 @@ describe("MCP server", () => {
     ])("should send a $type query when only $field is passed", async ({ field, value, type }) => {
       mockApiClient.makeRequest.mockResolvedValue({ alert: basicAlert });
 
-      await callTool("update_alert", { alert_id: "alert-123", [field]: value });
+      await callTool("update_alert", { alert_id: "2000123", [field]: value });
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
-        "/accounts/test-account/alerts/alert-123",
+        "/accounts/test-account/alerts/2000123",
         {
           method: "PUT",
           body: JSON.stringify({ query: { type, [field]: value } }),
@@ -1610,7 +1618,7 @@ describe("MCP server", () => {
       "should reject query_string combined with %s",
       async (field) => {
         const result = await callTool("update_alert", {
-          alert_id: "alert-123",
+          alert_id: "2000123",
           query_string: "nasa AND mars",
           [field]: ["nasa"],
         });
@@ -1625,7 +1633,7 @@ describe("MCP server", () => {
     );
 
     it("should reject an empty query_string", async () => {
-      const result = await callTool("update_alert", { alert_id: "alert-123", query_string: "" });
+      const result = await callTool("update_alert", { alert_id: "2000123", query_string: "" });
 
       expect(result).toEqual(
         errorResult(
@@ -1759,7 +1767,7 @@ describe("MCP server", () => {
           mentions,
           _links:
             mentions.length === limit
-              ? { more: { href: `/api/accounts/test-account/alerts/alert-1/mentions?${more}` } }
+              ? { more: { href: `/api/accounts/test-account/alerts/2000001/mentions?${more}` } }
               : {},
         };
       };
@@ -1770,7 +1778,7 @@ describe("MCP server", () => {
         mentions: [articleMention, tweetMention, forumMention, secondTweetMention],
       });
 
-      const result = await callTool("search_mentions", { alert_id: "alert-1" });
+      const result = await callTool("search_mentions", { alert_id: "2000001" });
 
       expect(result).toEqual({
         content: [
@@ -1858,7 +1866,7 @@ describe("MCP server", () => {
     ])("should set the url of $name", async ({ mention, url }) => {
       mockApiClient.makeRequest.mockResolvedValue({ mentions: [mention] });
 
-      const result = await callTool("search_mentions", { alert_id: "alert-1" });
+      const result = await callTool("search_mentions", { alert_id: "2000001" });
 
       expect(pageOf(result).mentions.map((m) => m.url)).toEqual([url]);
     });
@@ -1880,7 +1888,7 @@ describe("MCP server", () => {
 
       const result = await realClient.callTool({
         name: "search_mentions",
-        arguments: { alert_id: "alert-1" },
+        arguments: { alert_id: "2000001" },
       });
 
       expect(pageOf(result).mentions).toEqual([
@@ -1970,10 +1978,10 @@ describe("MCP server", () => {
     ])("should send $args as $query", async ({ args, query }) => {
       mockApiClient.makeRequest.mockResolvedValue({ mentions: [] });
 
-      await callTool("search_mentions", { alert_id: "alert-1", ...args });
+      await callTool("search_mentions", { alert_id: "2000001", ...args });
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
-        `/accounts/test-account/alerts/alert-1/mentions?${new URLSearchParams(query)}`,
+        `/accounts/test-account/alerts/2000001/mentions?${new URLSearchParams(query)}`,
         { signal: anySignal }
       );
     });
@@ -1986,10 +1994,10 @@ describe("MCP server", () => {
       vi.setSystemTime(new Date("2026-11-25T12:00:00.000Z"));
       mockApiClient.makeRequest.mockResolvedValue({ mentions: [] });
 
-      await callTool("search_mentions", { alert_id: "alert-1", from: "2026-11-01" });
+      await callTool("search_mentions", { alert_id: "2000001", from: "2026-11-01" });
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
-        `/accounts/test-account/alerts/alert-1/mentions?${new URLSearchParams({
+        `/accounts/test-account/alerts/2000001/mentions?${new URLSearchParams({
           before_date: "2026-11-25T12:00:00.000Z",
           not_before_date: "2026-11-01T00:00:00.000Z",
           limit: "20",
@@ -2000,7 +2008,7 @@ describe("MCP server", () => {
 
     it("should reject a date-time without Z or an offset", async () => {
       const result = await callTool("search_mentions", {
-        alert_id: "alert-1",
+        alert_id: "2000001",
         from: "2026-11-31T08:00:00",
       });
 
@@ -2024,7 +2032,7 @@ describe("MCP server", () => {
       [{ tone: [0], tag: "launch" }, "tone cannot be combined with tag"],
       [{ next_page: "token", sort: "direct_reach" }, "next_page cannot be combined with sort"],
     ])("should reject %j", async (args, message) => {
-      const result = await callTool("search_mentions", { alert_id: "alert-1", ...args });
+      const result = await callTool("search_mentions", { alert_id: "2000001", ...args });
 
       expect(result).toEqual(
         errorResult(
@@ -2038,7 +2046,7 @@ describe("MCP server", () => {
       "not-a-token",
       Buffer.from(JSON.stringify({ query: "", offset: -1 })).toString("base64url"),
     ])("should reject the next_page %j it did not return", async (next_page) => {
-      const result = await callTool("search_mentions", { alert_id: "alert-1", next_page });
+      const result = await callTool("search_mentions", { alert_id: "2000001", next_page });
 
       expect(result).toEqual(errorResult("next_page is not a token returned by search_mentions"));
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
@@ -2058,7 +2066,7 @@ describe("MCP server", () => {
         const expected = api(`?limit=5${sort ? `&sort=${sort}` : ""}`).mentions.map((m) => m.id);
         mockApiClient.makeRequest.mockImplementation(async (endpoint) => api(endpoint));
 
-        const results = await followPages({ alert_id: "alert-1", limit: 2, sort });
+        const results = await followPages({ alert_id: "2000001", limit: 2, sort });
 
         expect(results.flatMap((result) => pageOf(result).mentions.map((m) => m.id))).toEqual(
           expected
@@ -2092,7 +2100,7 @@ describe("MCP server", () => {
         return response;
       });
 
-      const results = await followPages({ alert_id: "alert-1", limit: 2, sort: "direct_reach" });
+      const results = await followPages({ alert_id: "2000001", limit: 2, sort: "direct_reach" });
 
       expect(results.flatMap((result) => pageOf(result).mentions.map((m) => m.id))).toEqual(
         expected
@@ -2111,7 +2119,7 @@ describe("MCP server", () => {
         };
       });
 
-      const results = await followPages({ alert_id: "alert-1", limit: 100, sort: "direct_reach" });
+      const results = await followPages({ alert_id: "2000001", limit: 100, sort: "direct_reach" });
 
       expect(
         mockApiClient.makeRequest.mock.calls.map(([endpoint]) =>
@@ -2148,7 +2156,7 @@ describe("MCP server", () => {
     it("should fetch stats for single alert with basic parameters", async () => {
       const mockResponse = {
         stats: {
-          "alert-123": {
+          "2000123": {
             mentions_per_interval: {
               avg: 250,
               max: 400,
@@ -2159,7 +2167,7 @@ describe("MCP server", () => {
                 "2024-01-02": 300,
               },
             },
-            alert_id: "alert-123",
+            alert_id: "2000123",
           },
         },
         from: "2024-01-01T00:00:00.0+00:00",
@@ -2167,10 +2175,10 @@ describe("MCP server", () => {
       };
       mockApiClient.makeRequest.mockResolvedValue(mockResponse);
 
-      const result = await callTool("get_alert_stats", { alerts: ["alert-123"], ...range });
+      const result = await callTool("get_alert_stats", { alerts: ["2000123"], ...range });
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
-        `/accounts/test-account/stats?alerts%5B%5D=alert-123&${rangeQuery}`,
+        `/accounts/test-account/stats?alerts%5B%5D=2000123&${rangeQuery}`,
         { signal: anySignal }
       );
       expect(result).toEqual(textResult(JSON.stringify(mockResponse)));
@@ -2179,14 +2187,14 @@ describe("MCP server", () => {
     it("should fetch stats for multiple alerts with complex filters", async () => {
       const mockResponse = {
         stats: {
-          "alert-456": { alert_id: "alert-456" },
-          "alert-789": { alert_id: "alert-789" },
+          "2000456": { alert_id: "2000456" },
+          "2000789": { alert_id: "2000789" },
         },
       };
       mockApiClient.makeRequest.mockResolvedValue(mockResponse);
 
       const result = await callTool("get_alert_stats", {
-        alerts: ["alert-456", "alert-789"],
+        alerts: ["2000456", "2000789"],
         ...range,
         timezone: "Europe/Berlin",
         tones: [-1, 0, 1],
@@ -2199,7 +2207,7 @@ describe("MCP server", () => {
       });
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
-        `/accounts/test-account/stats?alerts%5B%5D=alert-456&alerts%5B%5D=alert-789&${rangeQuery}&timezone=Europe%2FBerlin&week_day_stats=true&influencers=true&tones%5B%5D=-1&tones%5B%5D=0&tones%5B%5D=1&languages%5B%5D=en&languages%5B%5D=fr&sources%5B%5D=twitter&sources%5B%5D=web&countries%5B%5D=US&countries%5B%5D=FR&country_stats=15`,
+        `/accounts/test-account/stats?alerts%5B%5D=2000456&alerts%5B%5D=2000789&${rangeQuery}&timezone=Europe%2FBerlin&week_day_stats=true&influencers=true&tones%5B%5D=-1&tones%5B%5D=0&tones%5B%5D=1&languages%5B%5D=en&languages%5B%5D=fr&sources%5B%5D=twitter&sources%5B%5D=web&countries%5B%5D=US&countries%5B%5D=FR&country_stats=15`,
         { signal: anySignal }
       );
       expect(result).toEqual(textResult(JSON.stringify(mockResponse)));
@@ -2217,10 +2225,10 @@ describe("MCP server", () => {
     ])("should send $extra as $suffix", async ({ extra, suffix }) => {
       mockApiClient.makeRequest.mockResolvedValue({});
 
-      await callTool("get_alert_stats", { alerts: ["alert-123"], ...range, ...extra });
+      await callTool("get_alert_stats", { alerts: ["2000123"], ...range, ...extra });
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
-        `/accounts/test-account/stats?alerts%5B%5D=alert-123&${rangeQuery}&${suffix}`,
+        `/accounts/test-account/stats?alerts%5B%5D=2000123&${rangeQuery}&${suffix}`,
         { signal: anySignal }
       );
     });
@@ -2234,21 +2242,21 @@ describe("MCP server", () => {
       mockApiClient.makeRequest.mockResolvedValue({});
 
       await callTool("get_alert_stats", {
-        alerts: ["alert-123"],
+        alerts: ["2000123"],
         from: input,
         to: input,
         interval: "P1D",
       });
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
-        `/accounts/test-account/stats?alerts%5B%5D=alert-123&${new URLSearchParams({ from, to, interval: "P1D" })}`,
+        `/accounts/test-account/stats?alerts%5B%5D=2000123&${new URLSearchParams({ from, to, interval: "P1D" })}`,
         { signal: anySignal }
       );
     });
 
     it("should reject a date-time with an offset", async () => {
       const result = await callTool("get_alert_stats", {
-        alerts: ["alert-123"],
+        alerts: ["2000123"],
         ...range,
         from: "2026-11-31T00:00:00+01:00",
       });
@@ -2274,7 +2282,7 @@ describe("MCP server", () => {
       { args: { timezone: "europe/berlin" } },
     ])("should reject timezone with $args", async ({ args }) => {
       const result = await callTool("get_alert_stats", {
-        alerts: ["alert-123"],
+        alerts: ["2000123"],
         interval: "P1D",
         ...args,
       });
@@ -2289,7 +2297,7 @@ describe("MCP server", () => {
     });
 
     it("should reject a call without interval", async () => {
-      const result = await callTool("get_alert_stats", { alerts: ["alert-123"] });
+      const result = await callTool("get_alert_stats", { alerts: ["2000123"] });
 
       expect(result).toEqual(
         errorResult(/: interval: Invalid option: expected one of "P1D"\|"P1W"\|"P1M"$/)
@@ -2345,10 +2353,10 @@ describe("MCP server", () => {
       vi.setSystemTime(new Date("2026-11-25T23:30:00.000Z"));
       mockApiClient.makeRequest.mockResolvedValue({});
 
-      await callTool("get_alert_stats", { alerts: ["alert-123"], interval: "P1D", ...args });
+      await callTool("get_alert_stats", { alerts: ["2000123"], interval: "P1D", ...args });
 
       expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
-        `/accounts/test-account/stats?alerts%5B%5D=alert-123&${new URLSearchParams([
+        `/accounts/test-account/stats?alerts%5B%5D=2000123&${new URLSearchParams([
           ["from", `${from}T00:00:00.0`],
           ["to", `${to}T23:59:59.0`],
           ["interval", "P1D"],
@@ -2372,7 +2380,7 @@ describe("MCP server", () => {
       vi.setSystemTime(new Date("2026-11-25T23:30:00.000Z"));
 
       const result = await callTool("get_alert_stats", {
-        alerts: ["alert-123"],
+        alerts: ["2000123"],
         interval: "P1D",
         ...args,
       });
@@ -2384,8 +2392,8 @@ describe("MCP server", () => {
 
     const statsResponse = (mentionsPerInterval: unknown, otherSeries = {}) => ({
       stats: {
-        "alert-123": {
-          alert_id: "alert-123",
+        "2000123": {
+          alert_id: "2000123",
           mentions_per_interval: mentionsPerInterval,
           ...otherSeries,
         },
@@ -2398,12 +2406,12 @@ describe("MCP server", () => {
     it("should drop the 0 bucket on the last day of a P1W range and recompute avg and min", async () => {
       mockApiClient.makeRequest.mockResolvedValue({
         stats: {
-          "alert-456": {
-            alert_id: "alert-456",
+          "2000456": {
+            alert_id: "2000456",
             mentions_per_interval: { avg: 0, max: 0, min: 0, total: 0, data: [] },
           },
-          "alert-123": {
-            alert_id: "alert-123",
+          "2000123": {
+            alert_id: "2000123",
             mentions_per_interval: {
               avg: 30,
               max: 60,
@@ -2412,8 +2420,8 @@ describe("MCP server", () => {
               data: { "2026-11-02": 60, "2026-11-09": 0, "2026-11-16": 60, "2026-11-22": 0 },
             },
           },
-          "alert-789": {
-            alert_id: "alert-789",
+          "2000789": {
+            alert_id: "2000789",
             mentions_per_interval: {
               avg: 15,
               max: 30,
@@ -2426,7 +2434,7 @@ describe("MCP server", () => {
       });
 
       const result = await callTool("get_alert_stats", {
-        alerts: ["alert-456", "alert-123", "alert-789"],
+        alerts: ["2000456", "2000123", "2000789"],
         from: "2026-11-04",
         to: "2026-11-18",
         interval: "P1W",
@@ -2434,12 +2442,12 @@ describe("MCP server", () => {
 
       expect(parsedText(result)).toEqual({
         stats: {
-          "alert-456": {
-            alert_id: "alert-456",
+          "2000456": {
+            alert_id: "2000456",
             mentions_per_interval: { avg: 0, max: 0, min: 0, total: 0, data: [] },
           },
-          "alert-123": {
-            alert_id: "alert-123",
+          "2000123": {
+            alert_id: "2000123",
             mentions_per_interval: {
               avg: 40,
               max: 60,
@@ -2448,8 +2456,8 @@ describe("MCP server", () => {
               data: { "2026-11-02": 60, "2026-11-09": 0, "2026-11-16": 60 },
             },
           },
-          "alert-789": {
-            alert_id: "alert-789",
+          "2000789": {
+            alert_id: "2000789",
             mentions_per_interval: {
               avg: 20,
               max: 30,
@@ -2494,7 +2502,7 @@ describe("MCP server", () => {
       );
 
       const result = await callTool("get_alert_stats", {
-        alerts: ["alert-123"],
+        alerts: ["2000123"],
         from: "2026-11-09",
         to: "2026-11-18",
         interval: "P1W",
@@ -2525,7 +2533,7 @@ describe("MCP server", () => {
         statsResponse({ avg: 0, max: 0, min: 0, total: 0, data: { [rangeEnd]: 0 } })
       );
 
-      const result = await callTool("get_alert_stats", { alerts: ["alert-123"], to, interval });
+      const result = await callTool("get_alert_stats", { alerts: ["2000123"], to, interval });
 
       expect(parsedText(result)).toEqual(
         statsResponse({ avg: 0, max: 0, min: 0, total: 0, data: {} })
@@ -2595,7 +2603,7 @@ describe("MCP server", () => {
         interval: "P1W",
         from: "2026-11-09",
         to: "2026-11-22",
-        response: { stats: { "alert-123": { alert_id: "alert-123" } } },
+        response: { stats: { "2000123": { alert_id: "2000123" } } },
       },
       {
         case: "a P1W response without stats",
@@ -2609,7 +2617,7 @@ describe("MCP server", () => {
       mockApiClient.makeRequest.mockResolvedValue(response);
 
       const result = await callTool("get_alert_stats", {
-        alerts: ["alert-123"],
+        alerts: ["2000123"],
         from,
         to,
         interval,
@@ -2621,17 +2629,17 @@ describe("MCP server", () => {
 
   describe("set_alert_paused", () => {
     it.each([
-      { paused: true, action: "pause", text: "Alert alert-123 paused." },
-      { paused: false, action: "unpause", text: "Alert alert-123 unpaused." },
+      { paused: true, action: "pause", text: "Alert 2000123 paused." },
+      { paused: false, action: "unpause", text: "Alert 2000123 unpaused." },
     ])(
       "should post to /$action and confirm when paused is $paused",
       async ({ paused, action, text }) => {
         mockApiClient.makeRequest.mockResolvedValue(null);
 
-        const result = await callTool("set_alert_paused", { alert_id: "alert-123", paused });
+        const result = await callTool("set_alert_paused", { alert_id: "2000123", paused });
 
         expect(mockApiClient.makeRequest).toHaveBeenCalledWith(
-          `/accounts/test-account/alerts/alert-123/${action}`,
+          `/accounts/test-account/alerts/2000123/${action}`,
           { method: "POST", signal: anySignal }
         );
         expect(result).toEqual(textResult(text));
@@ -2645,7 +2653,7 @@ describe("MCP server", () => {
         message: /: paused: Invalid input: expected boolean, received string$/,
       },
     ])("should reject $args", async ({ args, message }) => {
-      const result = await callTool("set_alert_paused", { alert_id: "alert-123", ...args });
+      const result = await callTool("set_alert_paused", { alert_id: "2000123", ...args });
 
       expect(result).toEqual(errorResult(message));
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
@@ -2653,7 +2661,7 @@ describe("MCP server", () => {
   });
 
   describe("alert ids", () => {
-    const longestId = `Az_-${"9".repeat(60)}`;
+    const longestId = "9".repeat(20);
 
     it.each([
       {
@@ -2692,7 +2700,7 @@ describe("MCP server", () => {
         text: JSON.stringify({ stats: {} }),
       },
     ])(
-      "$tool should accept an alert id of 64 letters, digits, _ and -",
+      "$tool should accept an alert id of 20 digits",
       async ({ tool, args, response, path, text }) => {
         mockApiClient.makeRequest.mockResolvedValue(response);
 
@@ -2722,21 +2730,34 @@ describe("MCP server", () => {
 
     it.each(
       alertIdTools.flatMap(({ tool, param, args }) =>
-        ["1/2", "1\\2", "1%2F2", ".", "..", "1 2", "1\n", "1\ud800", "", "9".repeat(65)].map(
-          (id) => ({
-            tool,
-            param,
-            args: args(id),
-            name: JSON.stringify(id),
-          })
-        )
+        [
+          "stats",
+          "12a",
+          "-1",
+          "\u0661",
+          "1/2",
+          "1\\2",
+          "1%2F2",
+          ".",
+          "..",
+          "1 2",
+          "1\n",
+          "1\ud800",
+          "",
+          "9".repeat(21),
+        ].map((id) => ({
+          tool,
+          param,
+          args: args(id),
+          name: JSON.stringify(id),
+        }))
       )
     )("$tool should reject the alert id $name", async ({ tool, param, args }) => {
       const result = await callTool(tool, args);
 
       expect(result).toEqual(
         errorResult(
-          `Input validation error: Invalid arguments for tool ${tool}: ${param}: Expected an alert id from list_alerts: 1 to 64 letters, digits, _ or -`
+          `Input validation error: Invalid arguments for tool ${tool}: ${param}: Expected an alert id from list_alerts: 1 to 20 digits`
         )
       );
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
@@ -2746,8 +2767,8 @@ describe("MCP server", () => {
   describe("query string values", () => {
     const halfEmoji = "x\ud83d";
     const otherHalf = "\ude80x";
-    const mentionsArgs = { alert_id: "alert-1" };
-    const statsArgs = { alerts: ["alert-1"], ...range };
+    const mentionsArgs = { alert_id: "2000001" };
+    const statsArgs = { alerts: ["2000001"], ...range };
 
     it.each([
       { tool: "list_alerts", param: "cursor", args: { cursor: halfEmoji } },
@@ -2776,13 +2797,13 @@ describe("MCP server", () => {
   describe("country codes", () => {
     it.each(
       [
-        { tool: "search_mentions", args: { alert_id: "alert-1" } },
-        { tool: "get_alert_stats", args: { alerts: ["alert-1"], ...range } },
+        { tool: "search_mentions", args: { alert_id: "2000001" } },
+        { tool: "get_alert_stats", args: { alerts: ["2000001"], ...range } },
         {
           tool: "create_alert",
           args: { group_id: "group-1", name: "A", included_keywords: ["A"] },
         },
-        { tool: "update_alert", args: { alert_id: "alert-1" } },
+        { tool: "update_alert", args: { alert_id: "2000001" } },
       ].flatMap(({ tool, args }) =>
         ["12", "f!", "F", "USA", "fr", "\ud83d"].map((country) => ({
           tool,
@@ -2813,9 +2834,9 @@ describe("MCP server", () => {
       },
       {
         tool: "get_alert_stats",
-        args: { alerts: ["alert-123"], ...range },
+        args: { alerts: ["2000123"], ...range },
         response: { stats: {} },
-        path: `/accounts/1%2F..%2Fx%3Fy%3D%23z/stats?alerts%5B%5D=alert-123&${rangeQuery}`,
+        path: `/accounts/1%2F..%2Fx%3Fy%3D%23z/stats?alerts%5B%5D=2000123&${rangeQuery}`,
         text: JSON.stringify({ stats: {} }),
       },
       {

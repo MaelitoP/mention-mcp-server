@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, type MockedFunction, vi } from "vitest";
 import { z } from "zod";
-import { MentionAPIClient, MentionApiError, parseResponse } from "../api-client.js";
+import { apiPath, MentionAPIClient, MentionApiError, parseResponse } from "../api-client.js";
 import type { Config } from "../config.js";
 import { logError } from "../logger.js";
 
@@ -574,6 +574,22 @@ describe("MentionAPIClient", () => {
         expect(await client.getAccountId()).toBe("test-account");
         expect(mockFetch).toHaveBeenCalledTimes(2);
       }
+    );
+  });
+});
+
+describe("apiPath", () => {
+  it.each([
+    { segment: "2000001", path: "/accounts/a1/alerts/2000001" },
+    { segment: "...", path: "/accounts/a1/alerts/..." },
+    { segment: "1/../x?y=#z%2F", path: "/accounts/a1/alerts/1%2F..%2Fx%3Fy%3D%23z%252F" },
+  ])("should put $segment in the path as $path", ({ segment, path }) => {
+    expect(apiPath`/accounts/${"a1"}/alerts/${segment}`).toBe(path);
+  });
+
+  it.each(["", ".", "..", "\ud800"])("should reject the segment %j", (segment) => {
+    expect(() => apiPath`/accounts/${"a1"}/alerts/${segment}`).toThrow(
+      new Error(`Invalid path segment: ${JSON.stringify(segment)}`)
     );
   });
 });

@@ -12,7 +12,7 @@ const readOnlyAccountInstruction =
   "get_account lists the language, source and country codes that get_alert_stats filters on; search_mentions filters on source and country codes only.";
 
 const listAlertsInstruction =
-  "list_alerts returns the alert IDs that the other alert, mention and stats tools take.";
+  "list_alerts returns the alert ids that the other alert, mention and stats tools take.";
 
 export function createServer(
   apiClient: MentionAPIClient,
