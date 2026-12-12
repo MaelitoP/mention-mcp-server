@@ -371,6 +371,8 @@ describe("MCP server", () => {
     );
 
     const alert = { id: "2000001", name: "A", query: { type: "basic", included_keywords: ["A"] } };
+    const statsArgs = { alerts: [alert.id], from: "2026-11-01", to: "2026-11-07", interval: "P1D" };
+    const statsEndpoint = `/accounts/test-account/stats?alerts%5B%5D=${alert.id}&from=2026-11-01T00%3A00%3A00.0&to=2026-11-07T23%3A59%3A59.0&interval=P1D`;
 
     it.each([
       {
@@ -408,6 +410,33 @@ describe("MCP server", () => {
         error: "The Mention API returned an unexpected mention list (mentions.1.id)",
         what: "mention list",
         endpoint: "/accounts/test-account/alerts/2000001/mentions?limit=20",
+      },
+      {
+        name: "a word as an alert id in the stats of get_alert_stats",
+        tool: "get_alert_stats",
+        args: statsArgs,
+        response: { stats: { [alert.id]: {}, stats: {} } },
+        error: "The Mention API returned an unexpected stats response (stats)",
+        what: "stats response",
+        endpoint: statsEndpoint,
+      },
+      {
+        name: "an alert id with digits and other characters in the stats of get_alert_stats",
+        tool: "get_alert_stats",
+        args: statsArgs,
+        response: { stats: { [alert.id]: {}, "4, alert 6": {} } },
+        error: "The Mention API returned an unexpected stats response (stats)",
+        what: "stats response",
+        endpoint: statsEndpoint,
+      },
+      {
+        name: "an empty body of get_alert_stats",
+        tool: "get_alert_stats",
+        args: statsArgs,
+        response: null,
+        error: "The Mention API returned an unexpected stats response",
+        what: "stats response",
+        endpoint: statsEndpoint,
       },
       {
         name: "the app data of get_account",
@@ -2894,9 +2923,9 @@ describe("MCP server", () => {
       {
         tool: "get_alert_stats",
         args: { alerts: [longestId], ...range },
-        response: { stats: {} },
+        response: { stats: { [longestId]: {} } },
         path: `/accounts/test-account/stats?alerts%5B%5D=${longestId}&${rangeQuery}`,
-        text: JSON.stringify({ stats: {} }),
+        text: JSON.stringify({ stats: { [longestId]: {} } }),
       },
     ])(
       "$tool should accept an alert id of 20 digits",

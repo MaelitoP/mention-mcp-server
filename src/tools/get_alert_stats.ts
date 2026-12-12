@@ -1,11 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { apiPath, type MentionAPIClient } from "../api-client.js";
+import { apiPath, type MentionAPIClient, parseResponse } from "../api-client.js";
 import { logInfo } from "../logger.js";
 import {
   type GetAlertStatsArgs,
   GetAlertStatsArgsSchema,
   MentionsPerIntervalSchema,
   PerIntervalSeriesSchema,
+  StatsAlertIdsResponseSchema,
   StatsResponseSchema,
 } from "../types.js";
 
@@ -155,7 +156,11 @@ export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionA
       const path = apiPath`/accounts/${accountId}/stats`;
       const endpoint = `${path}?${searchParams}`;
 
-      const response = await apiClient.makeRequest(endpoint, { signal: ctx.mcpReq.signal });
+      const response = parseResponse(
+        StatsAlertIdsResponseSchema,
+        await apiClient.makeRequest(endpoint, { signal: ctx.mcpReq.signal }),
+        { what: "stats response", endpoint }
+      );
       const data = rangeEnd === undefined ? response : withoutRangeEndBucket(response, rangeEnd);
 
       logInfo("Alert statistics fetched successfully", {
