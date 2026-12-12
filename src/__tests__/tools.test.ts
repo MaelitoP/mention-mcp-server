@@ -63,6 +63,8 @@ function errorResult(text: string | RegExp) {
   };
 }
 
+const blankQueryStringError = "Expected a query with a character other than whitespace";
+
 const defaultSources = [
   "web",
   "news",
@@ -275,6 +277,18 @@ describe("MCP server", () => {
         false
       );
     });
+
+    it.each(["create_alert", "update_alert"])(
+      "should publish the minimums of query_string, included_keywords and sources on %s",
+      async (name) => {
+        const { tools } = await client.listTools();
+        const tool = tools.find((t) => t.name === name);
+
+        expect(tool?.inputSchema).toHaveProperty("properties.query_string.pattern", "\\S");
+        expect(tool?.inputSchema).toHaveProperty("properties.included_keywords.minItems", 1);
+        expect(tool?.inputSchema).toHaveProperty("properties.sources.minItems", 1);
+      }
+    );
 
     it("should list both query field kinds on update_alert", async () => {
       const { tools } = await client.listTools();
@@ -1851,12 +1865,12 @@ describe("MCP server", () => {
         expected: basicAlertSettings,
       },
       {
-        name: "an advanced alert with the default languages and sources",
-        args: { query_string: advancedQueryString },
+        name: "an advanced alert with an untrimmed query_string and the default languages and sources",
+        args: { query_string: ` ${advancedQueryString}\n` },
         body: {
           languages: ["en"],
           sources: defaultSources,
-          query: { type: "advanced", query_string: advancedQueryString },
+          query: { type: "advanced", query_string: ` ${advancedQueryString}\n` },
         },
         alert: advancedAlert,
         expected: advancedAlertSettings,
@@ -1902,19 +1916,38 @@ describe("MCP server", () => {
       expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
     });
 
-    it("should reject a call with neither included_keywords nor query_string", async () => {
+    it.each([
+      {
+        name: "neither included_keywords nor query_string",
+        args: { required_keywords: ["launch"] },
+        error: "Pass included_keywords for a basic alert or query_string for an advanced alert",
+      },
+      {
+        name: "an empty query_string",
+        args: { query_string: "" },
+        error: `query_string: ${blankQueryStringError}`,
+      },
+      {
+        name: "a blank query_string",
+        args: { query_string: "   " },
+        error: `query_string: ${blankQueryStringError}`,
+      },
+      {
+        name: "an empty sources",
+        args: { included_keywords: ["Example Corp"], sources: [] },
+        error: "sources: Too small: expected array to have >=1 items",
+      },
+    ])("should reject a call with $name and send no request", async ({ args, error }) => {
       const result = await callTool("create_alert", {
         group_id: "group-1",
         name: "Example Corp",
-        required_keywords: ["launch"],
+        ...args,
       });
 
       expect(result).toEqual(
-        errorResult(
-          "Input validation error: Invalid arguments for tool create_alert: Pass included_keywords for a basic alert or query_string for an advanced alert"
-        )
+        errorResult(`Input validation error: Invalid arguments for tool create_alert: ${error}`)
       );
-      expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
+      expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
 
     const retryWarning = "Do not call create_alert again for it: call list_alerts to find it.";
@@ -1991,7 +2024,7 @@ describe("MCP server", () => {
       { field: "included_keywords", value: ["nasa"], type: "basic" },
       { field: "required_keywords", value: [], type: "basic" },
       { field: "excluded_keywords", value: ["spam"], type: "basic" },
-      { field: "query_string", value: "nasa AND mars", type: "advanced" },
+      { field: "query_string", value: " nasa AND mars\n", type: "advanced" },
     ])("should send a $type query when only $field is passed", async ({ field, value, type }) => {
       mockApiClient.makeRequest.mockResolvedValue({ alert: basicAlert });
 
@@ -2144,22 +2177,31 @@ describe("MCP server", () => {
         args: { alert_id: "stats" },
         error: `alert_id: Expected an alert id from list_alerts: 1 to 20 digits without a leading zero, ${noChange}`,
       },
+      {
+        name: "an empty included_keywords",
+        args: { alert_id: "2000123", included_keywords: [] },
+        error: "included_keywords: Too small: expected array to have >=1 items",
+      },
+      {
+        name: "an empty sources",
+        args: { alert_id: "2000123", sources: [] },
+        error: "sources: Too small: expected array to have >=1 items",
+      },
+      {
+        name: "an empty query_string",
+        args: { alert_id: "2000123", query_string: "" },
+        error: `query_string: ${blankQueryStringError}`,
+      },
+      {
+        name: "a blank query_string",
+        args: { alert_id: "2000123", query_string: "   " },
+        error: `query_string: ${blankQueryStringError}`,
+      },
     ])("should reject a call with $name and send no request", async ({ args, error }) => {
       const result = await callTool("update_alert", args);
 
       expect(result).toEqual(
         errorResult(`Input validation error: Invalid arguments for tool update_alert: ${error}`)
-      );
-      expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
-    });
-
-    it("should reject an empty query_string", async () => {
-      const result = await callTool("update_alert", { alert_id: "2000123", query_string: "" });
-
-      expect(result).toEqual(
-        errorResult(
-          "Input validation error: Invalid arguments for tool update_alert: query_string: Too small: expected string to have >=1 characters"
-        )
       );
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
