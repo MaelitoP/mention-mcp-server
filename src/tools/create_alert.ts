@@ -13,6 +13,10 @@ function probablyCreatedMessage(reason: string, id?: string) {
   return `${reason}\nThe alert was probably created anyway${id === undefined ? "" : `, with id ${id}`}. Do not call create_alert again for it: call list_alerts to find it.`;
 }
 
+function noResponseMessage(reason: string) {
+  return `${reason}\nThe alert may have been created. Call list_alerts to check before calling create_alert again.`;
+}
+
 export function registerCreateAlertTool(server: McpServer, apiClient: MentionAPIClient) {
   server.registerTool(
     "create_alert",
@@ -60,8 +64,15 @@ export function registerCreateAlertTool(server: McpServer, apiClient: MentionAPI
           signal: ctx.mcpReq.signal,
         });
       } catch (error) {
-        // A 2xx status here means the API accepted the request but its body is not JSON.
-        if (error instanceof MentionApiError && error.status !== undefined && error.status < 300) {
+        if (!(error instanceof MentionApiError)) {
+          throw error;
+        }
+        // makeRequest gives no status when no response arrived: the API may still have received the POST.
+        if (error.status === undefined) {
+          throw new Error(noResponseMessage(error.message), { cause: error });
+        }
+        // A 2xx status here means the API accepted the request but its body could not be read.
+        if (error.status < 300) {
           return { content: [{ type: "text", text: probablyCreatedMessage(error.message) }] };
         }
         throw error;
