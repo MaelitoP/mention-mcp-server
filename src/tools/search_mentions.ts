@@ -5,6 +5,7 @@ import { logInfo } from "../logger.js";
 import {
   type MentionsResponse,
   MentionsResponseSchema,
+  mentionsDateTime,
   type SearchMentionsArgs,
   SearchMentionsArgsSchema,
 } from "../types.js";
@@ -27,10 +28,12 @@ function firstPage(filters: Filters): Page {
   // are offsets into one query whose before_date is fixed, keeping later mentions from shifting them.
   const byDate = filters.sort === undefined || filters.sort === "published_at";
   const query = new URLSearchParams();
-  const pinEnd = filters.from !== undefined || !byDate;
-  const beforeDate = filters.to ?? (pinEnd ? new Date().toISOString() : undefined);
+  const from = filters.from === undefined ? undefined : mentionsDateTime(filters.from, 0);
+  const to = filters.to === undefined ? undefined : mentionsDateTime(filters.to, 1);
+  const pinEnd = from !== undefined || !byDate;
+  const beforeDate = to ?? (pinEnd ? new Date().toISOString() : undefined);
   if (beforeDate !== undefined) query.set("before_date", beforeDate);
-  if (filters.from !== undefined) query.set("not_before_date", filters.from);
+  if (from !== undefined) query.set("not_before_date", from);
   for (const tone of filters.tone ?? []) query.append("tone[]", String(tone));
   if (filters.source !== undefined) query.set("source", filters.source);
   for (const country of filters.countries ?? []) query.append("countries[]", country);

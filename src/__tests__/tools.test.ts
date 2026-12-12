@@ -2300,6 +2300,14 @@ describe("MCP server", () => {
         ],
       },
       {
+        args: { from: "2026-11-01", to: "2026-11-01" },
+        query: [
+          ["before_date", "2026-11-02T00:00:00.000Z"],
+          ["not_before_date", "2026-11-01T00:00:00.000Z"],
+          ["limit", "20"],
+        ],
+      },
+      {
         args: { from: "1000-01-01", to: "2999-12-31" },
         query: [
           ["before_date", "3000-01-01T00:00:00.000Z"],
@@ -2880,6 +2888,13 @@ describe("MCP server", () => {
       { args: { from: "2026-11-25" }, from: "2026-11-25", to: "2026-11-25", extraQuery: [] },
       { args: { to: "2026-11-20" }, from: "2026-11-14", to: "2026-11-20", extraQuery: [] },
       { args: { to: "1000-01-03" }, from: "0999-12-28", to: "1000-01-03", extraQuery: [] },
+      { args: { to: "2026-11-25T08:00:00" }, from: "2026-11-19", to: "2026-11-25", extraQuery: [] },
+      {
+        args: { from: "2026-11-25T08:00:00" },
+        from: "2026-11-25",
+        to: "2026-11-25",
+        extraQuery: [],
+      },
       {
         args: { to: "2026-11-26", timezone: "Europe/Berlin" },
         from: "2026-11-20",

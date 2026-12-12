@@ -26,7 +26,7 @@ function sixDaysBefore(day: string): string {
 }
 
 function widenedRangeEnd(to: string, interval: GetAlertStatsArgs["interval"]): string | undefined {
-  const day = new Date(`${to.slice(0, 10)}T00:00:00Z`);
+  const day = new Date(`${to}T00:00:00Z`);
   switch (interval) {
     case "P1D":
       return undefined;
@@ -136,14 +136,14 @@ export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionA
     async (args, ctx) => {
       const timezone = args.timezone ?? "UTC";
       const today = todayIn(timezone);
-      if (args.to !== undefined && args.to.slice(0, 10) > today) {
+      const to = args.to?.slice(0, 10) ?? today;
+      if (to > today) {
         throw new Error(`to cannot be after today, ${today} in ${timezone}`);
       }
-      if (args.from !== undefined && args.from.slice(0, 10) > today) {
+      const from = args.from?.slice(0, 10) ?? sixDaysBefore(to);
+      if (from > today) {
         throw new Error(`from cannot be after today, ${today} in ${timezone}`);
       }
-      const to = args.to ?? `${today}T23:59:59.0`;
-      const from = args.from ?? `${sixDaysBefore(to.slice(0, 10))}T00:00:00.0`;
       const rangeEnd = widenedRangeEnd(to, args.interval);
 
       const accountId = await apiClient.getAccountId();
@@ -153,8 +153,9 @@ export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionA
       for (const alertId of args.alerts) {
         searchParams.append("alerts[]", alertId);
       }
-      searchParams.append("from", from);
-      searchParams.append("to", to);
+      // The stats endpoint rejects a Z, an offset, or a date-time without fractional seconds.
+      searchParams.append("from", `${from}T00:00:00.0`);
+      searchParams.append("to", `${to}T23:59:59.0`);
       searchParams.append("interval", args.interval);
 
       const optionalParams = {
