@@ -117,7 +117,7 @@ export function registerListAlertsTool(server: McpServer, apiClient: MentionApiC
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({ limit, cursor }, ctx) => {
-      const accountId = await apiClient.getAccountId();
+      const accountId = await apiClient.getAccountId({ signal: ctx.mcpReq.signal });
 
       const queryParams = new URLSearchParams();
       if (limit) queryParams.append("limit", limit.toString());

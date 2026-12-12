@@ -48,7 +48,7 @@ export function registerUpdateAlertTool(server: McpServer, apiClient: MentionApi
         required_keywords !== undefined ||
         excluded_keywords !== undefined;
 
-      const accountId = await apiClient.getAccountId();
+      const accountId = await apiClient.getAccountId({ signal: ctx.mcpReq.signal });
 
       const requestBody: Record<string, unknown> = { ...updateData };
 

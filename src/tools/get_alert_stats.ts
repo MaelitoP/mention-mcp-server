@@ -137,7 +137,7 @@ export function registerGetAlertStatsTool(server: McpServer, apiClient: MentionA
       }
       const rangeEnd = widenedRangeEnd(to, args.interval);
 
-      const accountId = await apiClient.getAccountId();
+      const accountId = await apiClient.getAccountId({ signal: ctx.mcpReq.signal });
 
       const searchParams = new URLSearchParams();
 

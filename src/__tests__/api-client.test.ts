@@ -1,3 +1,4 @@
+import { getEventListeners } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, type MockedFunction, vi } from "vitest";
 import { z } from "zod";
 import {
@@ -9,13 +10,14 @@ import {
   parseResponse,
 } from "../api-client.js";
 import type { Config } from "../config.js";
-import { logError } from "../logger.js";
+import { logDebug, logError, logWarn } from "../logger.js";
 
 const mockFetch = vi.fn() as MockedFunction<typeof fetch>;
 global.fetch = mockFetch;
 
 vi.mock("../logger.js", () => ({
   logError: vi.fn(),
+  logWarn: vi.fn(),
   logDebug: vi.fn(),
 }));
 
@@ -887,18 +889,47 @@ describe("MentionApiClient", () => {
       );
     });
 
+    const cancelledWhileWaiting = (signal: AbortSignal | null | undefined, cancel: () => void) =>
+      new Promise<Response>((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason));
+        cancel();
+      });
+
+    const cancelledMessage = "Mention API request cancelled";
+    const cancelledByClient = new MentionApiNoResponseError("Request cancelled", {
+      cause: "client cancelled",
+    });
+    const warnedOf = (method: string) => [
+      [
+        cancelledMessage,
+        "client cancelled",
+        expect.objectContaining({ endpoint: "/test", method }),
+      ],
+    ];
+
     it.each([
       {
+        method: "GET" as const,
         phase: "waiting for the response",
-        error: new MentionApiNoResponseError("Request cancelled", { cause: "client cancelled" }),
-        respond: (signal: AbortSignal | null | undefined, cancel: () => void) =>
-          new Promise<Response>((_resolve, reject) => {
-            signal?.addEventListener("abort", () => reject(signal.reason));
-            cancel();
-          }),
+        reason: "client cancelled",
+        error: cancelledByClient,
+        respond: cancelledWhileWaiting,
+        debugged: 1,
+        warned: [],
       },
       {
+        method: "GET" as const,
+        phase: "waiting for the response, with a TimeoutError as its reason",
+        reason: timeout,
+        error: new MentionApiNoResponseError("Request cancelled", { cause: timeout }),
+        respond: cancelledWhileWaiting,
+        debugged: 1,
+        warned: [],
+      },
+      {
+        method: "GET" as const,
         phase: "reading an error body",
+        reason: "client cancelled",
         error: new MentionApiError("Request cancelled", { status: 500, cause: "client cancelled" }),
         respond: async (signal: AbortSignal | null | undefined, cancel: () => void) => {
           const response = new Response(stalledBody(signal), {
@@ -908,17 +939,43 @@ describe("MentionApiClient", () => {
           cancel();
           return response;
         },
+        debugged: 1,
+        warned: [],
+      },
+      {
+        method: "POST" as const,
+        phase: "waiting for the response",
+        reason: "client cancelled",
+        error: cancelledByClient,
+        respond: cancelledWhileWaiting,
+        debugged: 0,
+        warned: warnedOf("POST"),
+      },
+      {
+        method: "PUT" as const,
+        phase: "waiting for the response",
+        reason: "client cancelled",
+        error: cancelledByClient,
+        respond: cancelledWhileWaiting,
+        debugged: 0,
+        warned: warnedOf("PUT"),
       },
     ])(
-      "should abort the request and say it was cancelled when the caller cancels while $phase",
-      async ({ respond, error }) => {
+      "should abort a $method and say it was cancelled when the caller cancels while $phase",
+      async ({ method, reason, respond, error, debugged, warned }) => {
         const caller = new AbortController();
         mockFetch.mockImplementation((_url, init) =>
-          respond(init?.signal, () => caller.abort("client cancelled"))
+          respond(init?.signal, () => caller.abort(reason))
         );
 
-        await expect(client.makeRequest("/test", { signal: caller.signal })).rejects.toThrow(error);
+        await expect(
+          client.makeRequest("/test", { method, signal: caller.signal })
+        ).rejects.toThrow(error);
         expect(logError).not.toHaveBeenCalled();
+        expect(
+          vi.mocked(logDebug).mock.calls.filter(([message]) => message === cancelledMessage)
+        ).toHaveLength(debugged);
+        expect(vi.mocked(logWarn).mock.calls).toEqual(warned);
       }
     );
   });
@@ -1005,6 +1062,44 @@ describe("MentionApiClient", () => {
       ]);
       expect(await client.getAccountId()).toBe("test-account");
       expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("should stop a caller waiting on the lookup when its signal aborts and keep the lookup running for the next caller", async () => {
+      let answerLookup: (response: Response) => void = () => {};
+      const lookupAnswered = new Promise<Response>((resolve) => {
+        answerLookup = resolve;
+      });
+      mockFetch.mockImplementation((_url, init) =>
+        Promise.race([
+          lookupAnswered,
+          new Promise<never>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+          }),
+        ])
+      );
+      const caller = new AbortController();
+      const nextCaller = new AbortController();
+
+      const cancelledLookup = client.getAccountId({ signal: caller.signal });
+      caller.abort("client cancelled");
+      const nextLookup = client.getAccountId({ signal: nextCaller.signal });
+      answerLookup(Response.json({ account: { id: "test-account" } }));
+
+      expect(await Promise.allSettled([cancelledLookup, nextLookup])).toEqual([
+        { status: "rejected", reason: "client cancelled" },
+        { status: "fulfilled", value: "test-account" },
+      ]);
+      expect(mockFetch).toHaveBeenCalledOnce();
+      expect(getEventListeners(nextCaller.signal, "abort")).toEqual([]);
+    });
+
+    it("should reject a caller whose signal has already aborted without sending a request", async () => {
+      mockFetch.mockResolvedValue(Response.json({ account: { id: "test-account" } }));
+
+      await expect(
+        client.getAccountId({ signal: AbortSignal.abort("client cancelled") })
+      ).rejects.toBe("client cancelled");
+      expect(mockFetch).not.toHaveBeenCalled();
     });
 
     it("should return the id when the rest of the account is missing or null", async () => {

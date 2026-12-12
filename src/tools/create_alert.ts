@@ -48,7 +48,7 @@ export function registerCreateAlertTool(server: McpServer, apiClient: MentionApi
       },
       ctx
     ) => {
-      const accountId = await apiClient.getAccountId();
+      const accountId = await apiClient.getAccountId({ signal: ctx.mcpReq.signal });
 
       const query =
         query_string !== undefined

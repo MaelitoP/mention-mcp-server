@@ -91,7 +91,12 @@ describe("MCP server", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     mockApiClient = {
-      getAccountId: vi.fn(async () => "test-account"),
+      getAccountId: vi.fn(async ({ signal }: { signal?: AbortSignal } = {}) => {
+        if (!signal) {
+          throw new Error("getAccountId was called without a signal");
+        }
+        return "test-account";
+      }),
       cacheAccountId: vi.fn(),
       makeRequest: vi.fn(),
     };
