@@ -1,4 +1,4 @@
-import type { Alert } from "../types.js";
+import type { Alert, UnsavedAlert } from "../types.js";
 
 interface QueryFields {
   query_string?: string;
@@ -50,7 +50,7 @@ function queryFields(query: Alert["query"]): QueryFields {
   };
 }
 
-function monitoredPages(alert: Alert): string[] | undefined {
+function monitoredPages(alert: UnsavedAlert): string[] | undefined {
   const pages = MONITORED_PAGE_FIELDS.flatMap(([network, field]) => {
     const networkPages = alert[field] ?? [];
     const entries = networkPages.slice(0, MAX_LISTED_PAGES_PER_NETWORK).map((page) => {
@@ -64,8 +64,11 @@ function monitoredPages(alert: Alert): string[] | undefined {
 }
 
 export function alertSettings(alert: Alert): AlertSettings {
+  return { id: alert.id, ...unsavedAlertSettings(alert) };
+}
+
+export function unsavedAlertSettings(alert: UnsavedAlert): Omit<AlertSettings, "id"> {
   return {
-    id: alert.id,
     name: alert.name,
     description: alert.description || undefined,
     color: alert.color || undefined,

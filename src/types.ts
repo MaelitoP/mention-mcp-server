@@ -209,6 +209,8 @@ export const AlertResponseSchema = z.object({ alert: AlertSchema });
 
 export const AlertIdResponseSchema = z.object({ alert: AlertSchema.pick({ id: true }) });
 
+export const UnsavedAlertResponseSchema = z.object({ alert: AlertSchema.omit({ id: true }) });
+
 const DEFAULT_ALERT_SOURCES = [
   "web",
   "news",
@@ -309,6 +311,12 @@ export const CreateAlertArgsSchema = z
       .array(z.string())
       .optional()
       .describe("An array of blocked sites from which you don't want mentions to be tracked."),
+    dry_run: z
+      .boolean()
+      .default(false)
+      .describe(
+        "true asks the Mention API to check the alert without creating it. Nothing is created. An alert with errors gets them, such as a Boolean query error, with its line and column when the API gives them; an alert without errors gets an HTTP 500 error from the Mention API instead of the alert as it would be created. Defaults to false."
+      ),
   })
   .refine(
     (args) =>
@@ -379,6 +387,12 @@ export const UpdateAlertArgsSchema = z
       .optional()
       .describe("Sources to monitor, from get_account's sources."),
     blocked_sites: z.array(z.string()).optional().describe("Domains to exclude from monitoring"),
+    dry_run: z
+      .boolean()
+      .default(false)
+      .describe(
+        "true asks the Mention API to check the update without saving it. Nothing is saved. The result is the alert as the update would leave it, or the errors, such as a Boolean query error, with its line and column when the API gives them. Defaults to false."
+      ),
   })
   .refine(
     (args) =>
@@ -389,7 +403,8 @@ export const UpdateAlertArgsSchema = z
     "query_string cannot be combined with included_keywords, required_keywords or excluded_keywords"
   )
   .refine(
-    ({ alert_id, ...fields }) => Object.values(fields).some((value) => value !== undefined),
+    ({ alert_id, dry_run, ...fields }) =>
+      Object.values(fields).some((value) => value !== undefined),
     "Pass at least one field to change besides alert_id"
   );
 
@@ -809,6 +824,7 @@ export const MentionsPerIntervalSchema = z.looseObject({
 export const PerIntervalSeriesSchema = z.looseObject({ data: recordOf(z.unknown()) });
 
 export type Alert = z.infer<typeof AlertSchema>;
+export type UnsavedAlert = z.infer<typeof UnsavedAlertResponseSchema>["alert"];
 export type ListedAlert = z.infer<typeof ListedAlertSchema>;
 export type SearchMentionsArgs = z.infer<typeof SearchMentionsArgsSchema>;
 export type MentionsResponse = z.infer<typeof MentionsResponseSchema>;

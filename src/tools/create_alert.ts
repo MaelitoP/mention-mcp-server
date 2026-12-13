@@ -12,8 +12,10 @@ import {
   AlertIdResponseSchema,
   AlertResponseSchema,
   CreateAlertArgsSchema,
+  type UnsavedAlert,
+  UnsavedAlertResponseSchema,
 } from "../types.js";
-import { alertSettings } from "./alert_settings.js";
+import { alertSettings, unsavedAlertSettings } from "./alert_settings.js";
 import { textResult } from "./text_result.js";
 
 function probablyCreatedMessage(reason: string, id?: string) {
@@ -22,6 +24,48 @@ function probablyCreatedMessage(reason: string, id?: string) {
 
 function mayHaveBeenCreatedMessage(reason: string) {
   return `${reason}\nThe alert may have been created. Call list_alerts to check before calling create_alert again.`;
+}
+
+function hasAlertId(response: unknown): boolean {
+  return (
+    typeof response === "object" &&
+    response !== null &&
+    "alert" in response &&
+    typeof response.alert === "object" &&
+    response.alert !== null &&
+    "id" in response.alert &&
+    response.alert.id !== undefined &&
+    response.alert.id !== null
+  );
+}
+
+async function dryRun(
+  apiClient: MentionApiClient,
+  endpoint: string,
+  { body, signal }: { body: string; signal: AbortSignal }
+): Promise<UnsavedAlert> {
+  const dryRunEndpoint = `${endpoint}?validate_only=true`;
+  let response: unknown;
+  try {
+    response = await apiClient.makeRequest(dryRunEndpoint, { method: "POST", body, signal });
+  } catch (error) {
+    if (error instanceof MentionApiError && error.status === 500) {
+      throw new Error(
+        `${error.message}\nNothing was created. On a dry run, the Mention API has so far answered an alert without errors with HTTP 500 instead of returning it, and an alert with errors with HTTP 400 and the errors.`,
+        { cause: error }
+      );
+    }
+    throw error;
+  }
+  if (hasAlertId(response)) {
+    throw new Error(
+      mayHaveBeenCreatedMessage("The Mention API answered the dry run with an alert that has an id")
+    );
+  }
+  return parseResponse(UnsavedAlertResponseSchema, response, {
+    what: "alert",
+    endpoint: dryRunEndpoint,
+  }).alert;
 }
 
 export function registerCreateAlertTool(server: McpServer, apiClient: MentionApiClient) {
@@ -45,6 +89,7 @@ export function registerCreateAlertTool(server: McpServer, apiClient: MentionApi
         excluded_keywords,
         monitored_website,
         query_string,
+        dry_run,
         ...requestData
       },
       ctx
@@ -63,11 +108,22 @@ export function registerCreateAlertTool(server: McpServer, apiClient: MentionApi
             };
 
       const endpoint = apiPath`/accounts/${accountId}/alerts`;
+      const body = JSON.stringify({ ...requestData, query });
+
+      if (dry_run) {
+        const alert = await dryRun(apiClient, endpoint, { body, signal: ctx.mcpReq.signal });
+        logInfo("Alert creation dry run", { accountId, alertName: requestData.name });
+        return textResult(
+          "Dry run: nothing was created. This is the alert as create_alert would create it.",
+          JSON.stringify(unsavedAlertSettings(alert))
+        );
+      }
+
       let response: unknown;
       try {
         response = await apiClient.makeRequest(endpoint, {
           method: "POST",
-          body: JSON.stringify({ ...requestData, query }),
+          body,
           signal: ctx.mcpReq.signal,
         });
       } catch (error) {

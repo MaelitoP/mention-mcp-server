@@ -306,7 +306,7 @@ describe("MCP server", () => {
       expect(getAlertStats?.inputSchema).not.toHaveProperty("properties.week_day_by_hour_stats");
     });
 
-    it("should require only group_id and name on create_alert and default languages, sources and block_self", async () => {
+    it("should require only group_id and name on create_alert and default languages, sources, block_self and dry_run", async () => {
       const { tools } = await client.listTools();
       const createAlert = tools.find((t) => t.name === "create_alert");
 
@@ -319,6 +319,7 @@ describe("MCP server", () => {
         "properties.monitored_website.properties.block_self.default",
         false
       );
+      expect(createAlert?.inputSchema).toHaveProperty("properties.dry_run.default", false);
     });
 
     it.each(["create_alert", "update_alert"])(
@@ -475,6 +476,16 @@ describe("MCP server", () => {
       "The alert may have been created. Call list_alerts to check before calling create_alert again.";
     const createArgs = { group_id: "group-1", name: "Example Corp", included_keywords: ["A"] };
     const updateArgs = { alert_id: "2000001", name: "B" };
+    const unclosedParenthesis = {
+      message: "Syntax error, unexpected EOF, expecting ')' on line 1, column 15",
+      level: "error",
+      bounds: [
+        {
+          from: { row: 0, column: 14, column_utf16: 14 },
+          to: { row: 0, column: 14, column_utf16: 14 },
+        },
+      ],
+    };
 
     it.each([
       {
@@ -521,6 +532,99 @@ describe("MCP server", () => {
         respond: async () =>
           new Response("<html></html>", { status: 503, statusText: "Service Unavailable" }),
         text: "HTTP 503: Service Unavailable",
+      },
+      {
+        tool: "create_alert",
+        args: { ...createArgs, dry_run: true },
+        failure: "is a dry run with a Boolean query error",
+        respond: async () =>
+          Response.json(
+            {
+              form: {
+                children: {
+                  query: {
+                    children: { query_string: { errors: [unclosedParenthesis.message] } },
+                  },
+                },
+              },
+              max_alerts_reached: false,
+              boolean_errors: [unclosedParenthesis],
+            },
+            { status: 400 }
+          ),
+        text: `Mention API Error (HTTP 400): ${unclosedParenthesis.message} (at line 1, column 15)`,
+      },
+      {
+        tool: "create_alert",
+        args: { ...createArgs, dry_run: true },
+        failure: "is a dry run that times out before a response",
+        respond: () => Promise.reject(timeout),
+        text: "Request timeout",
+      },
+      {
+        tool: "create_alert",
+        args: { ...createArgs, dry_run: true },
+        failure: "is a dry run that gets a 502 from a gateway",
+        respond: async () =>
+          new Response("<html></html>", { status: 502, statusText: "Bad Gateway" }),
+        text: "HTTP 502: Bad Gateway",
+      },
+      {
+        tool: "create_alert",
+        args: { ...createArgs, dry_run: true },
+        failure: "is a dry run that gets a 504 from a gateway",
+        respond: async () =>
+          new Response("<html></html>", { status: 504, statusText: "Gateway Timeout" }),
+        text: "HTTP 504: Gateway Timeout",
+      },
+      {
+        tool: "create_alert",
+        args: { ...createArgs, dry_run: true },
+        failure: "is a dry run answered with an alert that has an id",
+        respond: async () =>
+          Response.json({ alert: { id: "2000001", name: "A", query: { type: "basic" } } }),
+        text: `The Mention API answered the dry run with an alert that has an id\n${mayHaveBeenCreatedNote}`,
+      },
+      {
+        tool: "update_alert",
+        args: { ...updateArgs, dry_run: true },
+        failure: "is a dry run with a Boolean query error",
+        respond: async () =>
+          Response.json({ boolean_errors: [unclosedParenthesis] }, { status: 400 }),
+        text: `Mention API Error (HTTP 400): ${unclosedParenthesis.message} (at line 1, column 15)`,
+      },
+      {
+        tool: "update_alert",
+        args: { ...updateArgs, dry_run: true },
+        failure: "is a dry run that times out before a response",
+        respond: () => Promise.reject(timeout),
+        text: "Request timeout",
+      },
+      {
+        tool: "update_alert",
+        args: { ...updateArgs, dry_run: true },
+        failure: "is a dry run answered with another alert",
+        respond: async () =>
+          Response.json(
+            { alert: { id: "2000002", name: "A", query: { type: "basic" } } },
+            { status: 202 }
+          ),
+        text: "The Mention API returned alert 2000002 instead of alert 2000001",
+      },
+      {
+        tool: "update_alert",
+        args: { ...updateArgs, dry_run: true },
+        failure: "is a dry run answered with a message instead of the alert",
+        respond: async () => Response.json({ error: "Alert is locked" }, { status: 202 }),
+        text: "The Mention API returned a message instead of the alert: Alert is locked",
+      },
+      {
+        tool: "create_alert",
+        args: { ...createArgs, dry_run: true },
+        failure: "is a dry run that gets a 500",
+        respond: async () =>
+          new Response("<html></html>", { status: 500, statusText: "Internal Server Error" }),
+        text: "HTTP 500: Internal Server Error\nNothing was created. On a dry run, the Mention API has so far answered an alert without errors with HTTP 500 instead of returning it, and an alert with errors with HTTP 400 and the errors.",
       },
       {
         tool: "update_alert",
@@ -629,6 +733,20 @@ describe("MCP server", () => {
         text: overLimitMessage,
       },
       {
+        name: "fail a dry run of create_alert without a note when its 2xx response cannot be read",
+        tool: "create_alert",
+        args: { ...createArgs, dry_run: true },
+        error: new MentionApiError(notJson, { status: 200 }),
+        text: notJson,
+      },
+      {
+        name: "fail a dry run of update_alert without a note when its 2xx response cannot be read",
+        tool: "update_alert",
+        args: { ...updateArgs, dry_run: true },
+        error: new MentionApiError(notJson, { status: 200 }),
+        text: notJson,
+      },
+      {
         name: "keep the message of another unreadable 2xx response of list_alerts",
         tool: "list_alerts",
         args: {},
@@ -690,6 +808,24 @@ describe("MCP server", () => {
         error: "The Mention API returned an unexpected alert (alert.id)",
         what: "alert",
         endpoint: "/accounts/test-account/alerts/2000001",
+      },
+      {
+        name: "the alert of a create_alert dry run",
+        tool: "create_alert",
+        args: { ...createArgs, dry_run: true },
+        response: { alert: { ...alert, id: null, name: null } },
+        error: "The Mention API returned an unexpected alert (alert.name)",
+        what: "alert",
+        endpoint: "/accounts/test-account/alerts?validate_only=true",
+      },
+      {
+        name: "the alert of an update_alert dry run",
+        tool: "update_alert",
+        args: { ...updateArgs, dry_run: true },
+        response: { alert: { ...alert, name: null } },
+        error: "The Mention API returned an unexpected alert (alert.name)",
+        what: "alert",
+        endpoint: "/accounts/test-account/alerts/2000001?validate_only=true",
       },
       {
         name: "one malformed mention of search_mentions",
@@ -2395,6 +2531,11 @@ describe("MCP server", () => {
     it.each([
       { name: "only alert_id", args: { alert_id: "2000123" }, error: noChange },
       {
+        name: "only dry_run besides alert_id",
+        args: { alert_id: "2000123", dry_run: true },
+        error: noChange,
+      },
+      {
         name: "only a parameter the tool does not declare",
         args: { alert_id: "2000123", title: "Renamed" },
         error: noChange,
@@ -2462,6 +2603,59 @@ describe("MCP server", () => {
       );
       expect(mockApiClient.makeRequest).not.toHaveBeenCalled();
     });
+  });
+
+  describe("dry_run", () => {
+    const { id, ...unsavedBasicAlertSettings } = basicAlertSettings;
+
+    it.each([
+      {
+        tool: "create_alert",
+        args: { group_id: "group-1", name: "Example Corp", included_keywords: ["Example Corp"] },
+        method: "POST",
+        endpoint: "/accounts/test-account/alerts",
+        body: JSON.stringify({
+          group_id: "group-1",
+          name: "Example Corp",
+          languages: ["en"],
+          sources: defaultSources,
+          query: { type: "basic", included_keywords: ["Example Corp"] },
+        }),
+        dryRunAlert: { ...basicAlert, id: null },
+        dryRunSettings: unsavedBasicAlertSettings,
+        note: "Dry run: nothing was created. This is the alert as create_alert would create it.",
+        logs: ["Alert creation dry run", "Alert created"],
+      },
+      {
+        tool: "update_alert",
+        args: { alert_id: basicAlert.id, name: "Renamed" },
+        method: "PUT",
+        endpoint: `/accounts/test-account/alerts/${basicAlert.id}`,
+        body: JSON.stringify({ name: "Renamed" }),
+        dryRunAlert: basicAlert,
+        dryRunSettings: basicAlertSettings,
+        note: "Dry run: nothing was saved. This is the alert as update_alert would leave it.",
+        logs: ["Alert update dry run", "Alert updated"],
+      },
+    ])(
+      "should send validate_only=true with $tool only on a dry run, and say so in its result",
+      async ({ tool, args, method, endpoint, body, dryRunAlert, dryRunSettings, note, logs }) => {
+        mockApiClient.makeRequest
+          .mockResolvedValueOnce({ alert: dryRunAlert })
+          .mockResolvedValueOnce({ alert: basicAlert });
+
+        const dryRunResult = await callTool(tool, { ...args, dry_run: true });
+        const result = await callTool(tool, { ...args, dry_run: false });
+
+        expect(mockApiClient.makeRequest.mock.calls).toEqual([
+          [`${endpoint}?validate_only=true`, { method, body, signal: anySignal }],
+          [endpoint, { method, body, signal: anySignal }],
+        ]);
+        expect(dryRunResult).toEqual(textResult(note, JSON.stringify(dryRunSettings)));
+        expect(result).toEqual(textResult(JSON.stringify(basicAlertSettings)));
+        expect(vi.mocked(logInfo).mock.calls.map(([message]) => message)).toEqual(logs);
+      }
+    );
   });
 
   describe("search_mentions", () => {
