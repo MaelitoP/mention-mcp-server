@@ -7,11 +7,16 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, onTestFinished,
 import {
   MentionApiClient,
   MentionApiError,
+  MentionApiNoResponseError,
   MentionApiResponseTooLargeError,
 } from "../api-client.js";
 import { logError, logInfo, logWarn } from "../logger.js";
 import { createServer } from "../server.js";
-import { CreateAlertArgsSchema, UpdateAlertArgsSchema } from "../types.js";
+import {
+  CreateAlertArgsSchema,
+  UpdateAlertArgsSchema,
+  UpdateMentionsArgsSchema,
+} from "../types.js";
 
 vi.mock("../logger.js", () => ({
   logError: vi.fn(),
@@ -178,6 +183,7 @@ describe("MCP server", () => {
         "create_alert",
         "update_alert",
         "set_alert_paused",
+        "update_mentions",
         "search_mentions",
         "get_alert_stats",
       ]);
@@ -200,6 +206,7 @@ describe("MCP server", () => {
         create_alert: ["Create Alert", write(false, false)],
         update_alert: ["Update Alert", write(true, true)],
         set_alert_paused: ["Set Alert Paused", write(false, true)],
+        update_mentions: ["Update Mentions", write(true, true)],
         search_mentions: ["Search Mentions", read],
         get_alert_stats: ["Get Alert Stats", read],
       });
@@ -257,10 +264,12 @@ describe("MCP server", () => {
       { name: "get_alert", path: "properties.alert_id.pattern" },
       { name: "update_alert", path: "properties.alert_id.pattern" },
       { name: "set_alert_paused", path: "properties.alert_id.pattern" },
+      { name: "update_mentions", path: "properties.alert_id.pattern" },
+      { name: "update_mentions", path: "properties.mention_ids.items.pattern" },
       { name: "search_mentions", path: "properties.alert_id.pattern" },
       { name: "get_alert_stats", path: "properties.alerts.items.pattern" },
     ])(
-      "should publish an alert id pattern on $name that rejects a leading zero",
+      "should publish an id pattern on $name at $path that rejects a leading zero",
       async ({ name, path }) => {
         const { tools } = await client.listTools();
         const tool = tools.find((t) => t.name === name);
@@ -273,6 +282,7 @@ describe("MCP server", () => {
     it.each([
       { name: "create_alert", schema: CreateAlertArgsSchema },
       { name: "update_alert", schema: UpdateAlertArgsSchema },
+      { name: "update_mentions", schema: UpdateMentionsArgsSchema },
     ])("should list every parameter of $name", async ({ name, schema }) => {
       const { tools } = await client.listTools();
       const tool = tools.find((t) => t.name === name);
@@ -828,6 +838,15 @@ describe("MCP server", () => {
         endpoint: "/accounts/test-account/alerts/2000001?validate_only=true",
       },
       {
+        name: "a tag id that is not a whole number in the tag list of update_mentions",
+        tool: "update_mentions",
+        args: { alert_id: alert.id, mention_ids: ["5001"], tags: ["Press"] },
+        response: { tags: [{ id: 1.5, name: "Press" }] },
+        error: "The Mention API returned an unexpected tag list (tags.0.id)",
+        what: "tag list",
+        endpoint: "/accounts/test-account/alerts/2000001/tags",
+      },
+      {
         name: "one malformed mention of search_mentions",
         tool: "search_mentions",
         args: { alert_id: alert.id },
@@ -1188,6 +1207,53 @@ describe("MCP server", () => {
       expect(sentRequests).toEqual([
         "https://api.test.com/accounts/me",
         "https://api.test.com/accounts/test-account/alerts/2",
+      ]);
+    });
+
+    it("should abort the pending update and send no other when update_mentions is cancelled", async () => {
+      const sentRequests: string[] = [];
+      let reportRequestSignal: (requestSignal: AbortSignal) => void = () => {};
+      const requestSignalReceived = new Promise<AbortSignal>((resolve) => {
+        reportRequestSignal = resolve;
+      });
+      const realClient = await connectWithFetch(async (url, init) => {
+        const requestSignal = requestSignalOf(init);
+        requestSignal.throwIfAborted();
+        sentRequests.push(String(url));
+        if (String(url).endsWith("/accounts/me")) {
+          return Response.json({ account: { id: "test-account" } });
+        }
+        if (String(url).endsWith("/5001")) {
+          return Response.json({ mention: { id: "5001" } });
+        }
+        reportRequestSignal(requestSignal);
+        return rejectWhenAborted(requestSignal);
+      });
+      const call = new AbortController();
+
+      const result = realClient.callTool(
+        {
+          name: "update_mentions",
+          arguments: { alert_id: "2000123", mention_ids: ["5001", "5002", "5003"], read: true },
+        },
+        { signal: call.signal }
+      );
+      const requestAborted = rejectWhenAborted(await requestSignalReceived);
+      call.abort("stopped by the user");
+
+      await expect(result).rejects.toThrow("stopped by the user");
+      await expect(requestAborted).rejects.toEqual("stopped by the user");
+      await vi.waitFor(() =>
+        expect(logInfo).toHaveBeenCalledWith("Mentions updated", {
+          accountId: "test-account",
+          alertId: "2000123",
+          count: 1,
+        })
+      );
+      expect(sentRequests).toEqual([
+        "https://api.test.com/accounts/me",
+        "https://api.test.com/accounts/test-account/alerts/2000123/mentions/5001",
+        "https://api.test.com/accounts/test-account/alerts/2000123/mentions/5002",
       ]);
     });
   });
@@ -2656,6 +2722,247 @@ describe("MCP server", () => {
         expect(vi.mocked(logInfo).mock.calls.map(([message]) => message)).toEqual(logs);
       }
     );
+  });
+
+  describe("update_mentions", () => {
+    const mentionsPath = "/accounts/test-account/alerts/2000123/mentions";
+    const put = (mentionId: string, body: unknown) => [
+      `${mentionsPath}/${mentionId}`,
+      { method: "PUT", body: JSON.stringify(body), signal: anySignal },
+    ];
+
+    it.each([
+      { args: { read: true }, body: { read: true } },
+      { args: { favorite: false }, body: { favorite: false } },
+      { args: { folder: "trash" }, body: { folder: "trash" } },
+      { args: { tone: -1 }, body: { tone: -1 } },
+      { args: { tags: [] }, body: { tags: [] } },
+    ])("should send $args alone to the mention's endpoint", async ({ args, body }) => {
+      mockApiClient.makeRequest.mockResolvedValue({ mention: { id: "5001" } });
+
+      const result = await callTool("update_mentions", {
+        alert_id: "2000123",
+        mention_ids: ["5001"],
+        ...args,
+      });
+
+      expect(mockApiClient.makeRequest.mock.calls).toEqual([put("5001", body)]);
+      expect(result).toEqual(textResult(JSON.stringify({ updated: ["5001"] })));
+    });
+
+    it("should look the tag names up once and send the same update to each mention in order", async () => {
+      mockApiClient.makeRequest.mockImplementation(async (endpoint) =>
+        endpoint.endsWith("/tags")
+          ? {
+              tags: [
+                { id: "11", name: "Press" },
+                { id: 12, name: "Spam" },
+                { id: "13", name: "Launch" },
+                { id: 14, name: "Press" },
+              ],
+            }
+          : { mention: {} }
+      );
+
+      const result = await callTool("update_mentions", {
+        alert_id: "2000123",
+        mention_ids: ["5003", "5001", "5002"],
+        read: true,
+        folder: "archive",
+        tags: ["Launch", "Press", "Press"],
+      });
+
+      const body = {
+        read: true,
+        folder: "archive",
+        tags: [{ id: "11" }, { id: "13" }, { id: 14 }],
+      };
+      expect(mockApiClient.makeRequest.mock.calls).toEqual([
+        ["/accounts/test-account/alerts/2000123/tags", { signal: anySignal }],
+        put("5003", body),
+        put("5001", body),
+        put("5002", body),
+      ]);
+      expect(result).toEqual(textResult(JSON.stringify({ updated: ["5003", "5001", "5002"] })));
+    });
+
+    it.each([
+      {
+        name: "the alert has no tag of a given name",
+        lookup: async () => ({ tags: [{ id: "11", name: "Press" }] }),
+        error:
+          'Alert 2000123 has no tag named "press", "Launch". update_mentions gives mentions only tags the alert already has. No mention was changed.',
+      },
+      {
+        name: "the tag lookup fails",
+        lookup: async () => {
+          throw new MentionApiError("Mention API Error (HTTP 404): Alert not found", {
+            status: 404,
+          });
+        },
+        error: "Mention API Error (HTTP 404): Alert not found",
+      },
+    ])("should change no mention when $name", async ({ lookup, error }) => {
+      mockApiClient.makeRequest.mockImplementation(lookup);
+
+      const result = await callTool("update_mentions", {
+        alert_id: "2000123",
+        mention_ids: ["5001"],
+        tags: ["Press", "press", "Launch"],
+      });
+
+      expect(result).toEqual(errorResult(error));
+      expect(mockApiClient.makeRequest.mock.calls).toEqual([
+        ["/accounts/test-account/alerts/2000123/tags", { signal: anySignal }],
+      ]);
+    });
+
+    it.each([
+      {
+        name: "the second mention is not found",
+        failure: new MentionApiError("Mention API Error (HTTP 404): Mention not found", {
+          status: 404,
+        }),
+        failing: "5002",
+        report: {
+          updated: ["5001"],
+          failed: { id: "5002", error: "Mention API Error (HTTP 404): Mention not found" },
+          not_sent: ["5003"],
+        },
+      },
+      {
+        name: "the first mention is redirected",
+        failure: new MentionApiError("HTTP 307: Temporary Redirect", { status: 307 }),
+        failing: "5001",
+        report: {
+          updated: [],
+          failed: { id: "5001", error: "HTTP 307: Temporary Redirect" },
+          not_sent: ["5002", "5003"],
+        },
+      },
+      {
+        name: "the first mention gets no response",
+        failure: new MentionApiNoResponseError("Request timeout"),
+        failing: "5001",
+        report: {
+          updated: [],
+          failed: { id: "5001", error: "Request timeout" },
+          not_sent: ["5002", "5003"],
+        },
+      },
+      {
+        name: "the last mention fails before its request",
+        failure: new Error("Invalid path segment"),
+        failing: "5003",
+        report: {
+          updated: ["5001", "5002"],
+          failed: { id: "5003", error: "Invalid path segment" },
+          not_sent: [],
+        },
+      },
+    ])(
+      "should stop at the failure and report each mention's outcome when $name",
+      async ({ failure, failing, report }) => {
+        mockApiClient.makeRequest.mockImplementation(async (endpoint) => {
+          if (endpoint.endsWith(`/${failing}`)) {
+            throw failure;
+          }
+          return { mention: {} };
+        });
+
+        const result = await callTool("update_mentions", {
+          alert_id: "2000123",
+          mention_ids: ["5001", "5002", "5003"],
+          read: true,
+        });
+
+        expect(result).toEqual({ ...textResult(JSON.stringify(report)), isError: true });
+        expect(mockApiClient.makeRequest).toHaveBeenCalledTimes(report.updated.length + 1);
+      }
+    );
+
+    it("should count a mention as updated when the API accepts it but its response cannot be read", async () => {
+      mockApiClient.makeRequest.mockImplementation(async (endpoint) => {
+        if (endpoint.endsWith("/5001")) {
+          throw new MentionApiError(
+            "The Mention API returned an unexpected response: the body is not JSON",
+            { status: 200 }
+          );
+        }
+        return { mention: {} };
+      });
+
+      const result = await callTool("update_mentions", {
+        alert_id: "2000123",
+        mention_ids: ["5001", "5002"],
+        favorite: true,
+      });
+
+      expect(result).toEqual(textResult(JSON.stringify({ updated: ["5001", "5002"] })));
+    });
+
+    const noChange = "Pass at least one of read, favorite, folder, tone or tags";
+
+    it.each([
+      { name: "no field to change", args: { mention_ids: ["5001"] }, error: noChange },
+      {
+        name: "only a parameter the tool does not declare",
+        args: { mention_ids: ["5001"], trashed: true },
+        error: noChange,
+      },
+      {
+        name: "no mention id",
+        args: { mention_ids: [], read: true },
+        error: "mention_ids: Too small: expected array to have >=1 items",
+      },
+      {
+        name: "51 mention ids",
+        args: { mention_ids: Array.from({ length: 51 }, (_, i) => String(5001 + i)), read: true },
+        error: "mention_ids: Too big: expected array to have <=50 items",
+      },
+      {
+        name: "a mention id twice",
+        args: { mention_ids: ["5001", "5002", "5001"], read: true },
+        error: "mention_ids: Expected each mention id once",
+      },
+      {
+        name: "a route word as a mention id",
+        args: { mention_ids: ["markallread"], read: true },
+        error: "mention_ids.0: Expected a mention id: 1 to 20 digits without a leading zero",
+      },
+      {
+        name: "a mention id with a leading zero",
+        args: { mention_ids: ["5001", "05001"], read: true },
+        error: "mention_ids.1: Expected a mention id: 1 to 20 digits without a leading zero",
+      },
+      {
+        name: "a mention id of 21 digits",
+        args: { mention_ids: ["9".repeat(21)], read: true },
+        error: "mention_ids.0: Expected a mention id: 1 to 20 digits without a leading zero",
+      },
+      {
+        name: "101 tags",
+        args: { mention_ids: ["5001"], tags: Array.from({ length: 101 }, (_, i) => `t${i}`) },
+        error: "tags: Too big: expected array to have <=100 items",
+      },
+      {
+        name: "an unknown folder",
+        args: { mention_ids: ["5001"], folder: "void" },
+        error: 'folder: Invalid option: expected one of "inbox"|"archive"|"spam"|"trash"',
+      },
+      {
+        name: "a tone of 2",
+        args: { mention_ids: ["5001"], tone: 2 },
+        error: "tone: Too big: expected number to be <=1",
+      },
+    ])("should reject a call with $name and send no request", async ({ args, error }) => {
+      const result = await callTool("update_mentions", { alert_id: "2000123", ...args });
+
+      expect(result).toEqual(
+        errorResult(`Input validation error: Invalid arguments for tool update_mentions: ${error}`)
+      );
+      expect(mockApiClient.getAccountId).not.toHaveBeenCalled();
+    });
   });
 
   describe("search_mentions", () => {
@@ -4174,6 +4481,13 @@ describe("MCP server", () => {
         text: `Alert ${longestId} paused.`,
       },
       {
+        tool: "update_mentions",
+        args: { alert_id: longestId, mention_ids: ["5001"], read: true },
+        response: { mention: {} },
+        path: `/accounts/test-account/alerts/${longestId}/mentions/5001`,
+        text: JSON.stringify({ updated: ["5001"] }),
+      },
+      {
         tool: "search_mentions",
         args: { alert_id: longestId },
         response: { mentions: [] },
@@ -4211,6 +4525,11 @@ describe("MCP server", () => {
         tool: "set_alert_paused",
         param: "alert_id",
         args: (id: string) => ({ alert_id: id, paused: true }),
+      },
+      {
+        tool: "update_mentions",
+        param: "alert_id",
+        args: (id: string) => ({ alert_id: id, mention_ids: ["5001"], read: true }),
       },
       { tool: "search_mentions", param: "alert_id", args: (id: string) => ({ alert_id: id }) },
       {

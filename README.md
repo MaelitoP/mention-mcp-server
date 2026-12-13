@@ -4,7 +4,7 @@
 [![NPM Version](https://img.shields.io/npm/v/@maelitop/mention-mcp-server.svg)](https://www.npmjs.com/package/@maelitop/mention-mcp-server)
 [![NPM Downloads](https://img.shields.io/npm/dm/@maelitop/mention-mcp-server.svg)](https://www.npmjs.com/package/@maelitop/mention-mcp-server)
 
-A [Model Context Protocol (MCP)](https://modelcontextprotocol.io/introduction) server for [Mention](https://mention.com), the media monitoring service. It lets an AI assistant such as Claude read your Mention alerts, search their mentions and get mention statistics, and create, update, pause or resume alerts, through the [Mention API](https://dev.mention.com).
+A [Model Context Protocol (MCP)](https://modelcontextprotocol.io/introduction) server for [Mention](https://mention.com), the media monitoring service. It lets an AI assistant such as Claude read your Mention alerts, search their mentions and get mention statistics, triage mentions, and create, update, pause or resume alerts, through the [Mention API](https://dev.mention.com).
 
 ## Requirements
 
@@ -18,7 +18,7 @@ A [Model Context Protocol (MCP)](https://modelcontextprotocol.io/introduction) s
 
 The token gives full access to your Mention account, as the [API documentation](https://dev.mention.com/current/src/index.html) says: anyone who has it can do anything the API allows on the account. Keep it out of shared files and version control.
 
-This server uses part of that access: it has no tool that deletes anything. With `MENTION_READ_ONLY=true` it registers only the tools that read, so a model cannot create, update, pause or resume alerts through it. The token itself keeps full access.
+This server uses part of that access: it has no tool that deletes anything. `update_mentions` can move a mention to the trash folder, and back out of it. With `MENTION_READ_ONLY=true` it registers only the tools that read, so a model cannot create, update, pause or resume alerts or change mentions through it. The token itself keeps full access.
 
 ## Install
 
@@ -104,10 +104,11 @@ Ask "Which Mention alerts do I have?". The assistant calls `list_alerts` to answ
 | `create_alert` | Yes | Create an alert from keywords or a Boolean query and return it as `get_alert` does; with `dry_run`, check it without creating it |
 | `update_alert` | Yes | Change an alert's name, description, color, keywords or query, languages, countries, sources or blocked sites, and return it as `get_alert` does; with `dry_run`, return the alert as the update would leave it without saving it |
 | `set_alert_paused` | Yes | Pause or resume monitoring for an alert |
+| `update_mentions` | Yes | Mark up to 50 mentions of an alert read or unread, favorite or not, move them to a folder, or set their tone or tags, one mention at a time; on a failure, say which mentions changed, which failed and which were not sent |
 | `search_mentions` | No | Search an alert's mentions by date, tone, source, country, folder, tag or search query, returned as compact records with a next-page token |
 | `get_alert_stats` | No | Get mention, tone, reach, country and influencer statistics per day, week or month for alerts, over the last 7 days by default |
 
-With `MENTION_READ_ONLY=true`, the three tools that change data are not registered, so their dry runs are not available either.
+With `MENTION_READ_ONLY=true`, the four tools that change data are not registered, so their dry runs are not available either.
 
 The server also has one prompt, `weekly-brand-report`. It takes `alerts`, the names or ids of the alerts separated by commas, and an optional `period`, the 7 days ending today by default, and asks the model for a report on mentions per day, tone, sources and the mentions with the highest reach.
 
@@ -119,6 +120,7 @@ The server also has one prompt, `weekly-brand-report`. It takes `alerts`, the na
 - Which social posts about Acme had the highest reach in November?
 - Create an alert named "Acme launch" that tracks "Acme Rocket" in English and French news and blogs.
 - Add "jobs" to the excluded keywords of my Acme alert.
+- Archive this week's mentions of my Acme alert that are not about the company, and mark the others read.
 
 ## Plan limits
 
@@ -132,7 +134,7 @@ The server also has one prompt, `weekly-brand-report`. It takes `alerts`, the na
 - In `get_alert_stats`, the interval that contains today counts only the mentions found so far, and neither `from` nor `to` can be after today.
 - A `create_alert` dry run returns the errors of an alert that has some, such as a Boolean query error, with its line and column when the API gives them, but the Mention API answers an alert without errors with HTTP 500 instead of the alert as it would be created. Nothing is created either way, and the error says so.
 - `update_alert` cannot change an alert's query type, basic or advanced, its monitored website or the social pages it monitors.
-- No tool deletes an alert or changes a mention, such as its tags, folder or read state.
+- No tool deletes an alert or creates a tag. `update_mentions` gives mentions only tags their alert already has, by name, and its `tags` replaces each mention's tags.
 
 ## Environment variables
 
@@ -142,13 +144,13 @@ The server also has one prompt, `weekly-brand-report`. It takes `alerts`, the na
 | `MENTION_API_BASE_URL` | Custom API base URL, an `https` URL of visible ASCII characters, with no spaces, user name, password, query (`?`), fragment (`#`), `.` or `..` path segment, also written with `%2e` or after a `\`, encoded `/` or `\` (`%2f` or `%5c`) in its path, empty path segment (two `/` or `\` in a row) other than trailing slashes, or host name that starts with a dot or has two dots in a row; trailing slashes, `/` or `\`, are dropped, and an empty value uses the default. `http` sends the API key unencrypted, so it is accepted only for a test server on your machine, at `localhost` (which your system resolves), `[::1]` or an address in `127.0.0.0/8`. Any other value stops the server at startup | `https://api.mention.net/api` |
 | `MCP_LOG_LEVEL` | Logging level (`debug`, `info`, `warn`, `error`); any other value is read as `info`. Logs are JSON lines on standard error | `info` |
 | `MCP_REQUEST_TIMEOUT` | Request timeout in milliseconds, a whole number from `1` to `2147483647`; an empty value uses the default. Any other value stops the server at startup | `30000` |
-| `MENTION_READ_ONLY` | `true` registers only the read-only tools (`get_account`, `list_alerts`, `get_alert`, `search_mentions`, `get_alert_stats`), so alerts cannot be created, updated, paused or unpaused; `false`, an empty value or leaving it unset registers every tool. Any other value stops the server at startup | `false` |
+| `MENTION_READ_ONLY` | `true` registers only the read-only tools (`get_account`, `list_alerts`, `get_alert`, `search_mentions`, `get_alert_stats`), so alerts cannot be created, updated, paused or unpaused and mentions cannot be changed; `false`, an empty value or leaving it unset registers every tool. Any other value stops the server at startup | `false` |
 
 ## Shutdown
 
 The server exits when the client closes its standard input, which is how MCP clients stop a stdio server. A tool call still running at that moment gets no response: its pending Mention API requests are aborted and it sends no new ones. A client that needs the result keeps standard input open until it arrives.
 
-A `notifications/cancelled` for a running tool call stops its Mention API requests the same way, except a lookup of the account id that other tool calls may be waiting for. In both cases, a change to an alert that the API had already received may still be applied: check with `get_alert` or `list_alerts` before retrying a call that changes an alert.
+A `notifications/cancelled` for a running tool call stops its Mention API requests the same way, except a lookup of the account id that other tool calls may be waiting for. In both cases, a change to an alert that the API had already received may still be applied: check with `get_alert` or `list_alerts` before retrying a call that changes an alert. An `update_mentions` call stops at the mention it was updating, and the mentions it updated before stay changed: repeating the call is safe.
 
 ## Upgrading from 1.x
 
