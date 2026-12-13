@@ -2512,6 +2512,11 @@ describe("MCP server", () => {
         text: `The Mention API returned a message instead of the alert: Alert is locked ${"x".repeat(1984)}… [truncated]\n${updatedButUnreadableNote}`,
       },
       {
+        name: "a message with a run of 8.4 million spaces in two-byte text",
+        body: () => JSON.stringify({ message: `\u{6771}${" ".repeat(8_400_000)}x` }),
+        text: `The Mention API returned a message instead of the alert: \u{6771} x\n${updatedButUnreadableNote}`,
+      },
+      {
         name: "an alert of unexpected shape with a message",
         body: JSON.stringify({ alert: { ...basicAlert, description: 1 }, message: "Updated" }),
         text: `The Mention API returned an unexpected alert (alert.description)\n${updatedButUnreadableNote}`,

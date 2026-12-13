@@ -22,6 +22,22 @@ vi.mock("../logger.js", () => ({
   logDebug: vi.fn(),
 }));
 
+function spyOnRegExpWork() {
+  const exec = RegExp.prototype.exec;
+  const work = { between: 0, scanned: 0 };
+  const spy = vi.spyOn(RegExp.prototype, "exec").mockImplementation(function (
+    this: RegExp,
+    subject: string
+  ) {
+    const start = this.global || this.sticky ? this.lastIndex : 0;
+    const match = exec.call(this, subject);
+    work.between += match ? match.index - start : 0;
+    work.scanned += (match ? match.index + match[0].length : subject.length) - start;
+    return match;
+  });
+  return { work, spy };
+}
+
 describe("MentionApiClient", () => {
   let client: MentionApiClient;
   let config: Config;
@@ -311,6 +327,14 @@ describe("MentionApiClient", () => {
         }),
       },
       {
+        label: "a 500 without a known reason whose body has a run of 70,000 spaces",
+        status: 500,
+        body: { foo: `a${" ".repeat(70_000)}b` },
+        error: new MentionApiError('HTTP 500: Internal Server Error - {"foo":"a b"}', {
+          status: 500,
+        }),
+      },
+      {
         label: "a 502 without a known reason or status text",
         status: 502,
         body: { foo: 1 },
@@ -398,6 +422,29 @@ describe("MentionApiClient", () => {
         body,
         expect.objectContaining({ endpoint: "/test", status })
       );
+    });
+
+    it("should cut the body of an error without a known reason without cleaning all of it", async () => {
+      const text = "x ".repeat(100_000);
+      mockFetch.mockResolvedValue(
+        Response.json({ foo: text }, { status: 500, statusText: "Internal Server Error" })
+      );
+
+      const { work, spy } = spyOnRegExpWork();
+      let error: unknown;
+      try {
+        error = await client.makeRequest("/test").catch((caught: unknown) => caught);
+      } finally {
+        spy.mockRestore();
+      }
+
+      expect(error).toEqual(
+        new MentionApiError(
+          `HTTP 500: Internal Server Error - {"foo":"${"x ".repeat(996)}… [truncated]`,
+          { status: 500 }
+        )
+      );
+      expect(work.between).toBeLessThan(text.length / 10);
     });
 
     function chunkedBody(chunks: Uint8Array[], cancel?: () => void) {
@@ -858,6 +905,11 @@ describe("MentionApiClient", () => {
         networkError: new TypeError(" \u{200b}\u{3164}\n"),
         message: "Network request failed",
       },
+      {
+        label: "a message with a run of 70,000 spaces",
+        networkError: new TypeError(`fetch${" ".repeat(70_000)}failed`),
+        message: "Network request failed: fetch failed",
+      },
     ])("should report and log a network failure with $label", async ({ networkError, message }) => {
       mockFetch.mockRejectedValue(networkError);
       const sameError = expect.toSatisfy((value: unknown) => value === networkError);
@@ -1185,16 +1237,18 @@ describe("MentionApiClient", () => {
 });
 
 describe("errorReason", () => {
-  const unreadable = (property: string) =>
-    Object.defineProperty({}, property, {
+  const unreadable = (property: PropertyKey, target: object = {}) =>
+    Object.defineProperty(target, property, {
+      enumerable: true,
       get() {
-        throw new Error("read past the cap");
+        throw new Error("read past the limit");
       },
     });
 
   it.each([
     {
       label: "form errors",
+      limit: "the reason is over the cap",
       body: {
         form: {
           children: { first: { errors: ["x".repeat(2000)] }, second: unreadable("errors") },
@@ -1204,50 +1258,114 @@ describe("errorReason", () => {
     },
     {
       label: "Boolean query errors",
+      limit: "the reason is over the cap",
       body: { boolean_errors: [{ message: "x".repeat(2001) }, unreadable("message")] },
       reason: `${"x".repeat(2000)}… [truncated]`,
     },
-  ])("should stop reading $label once the reason is over the cap", ({ body, reason }) => {
+    {
+      label: "blank form errors",
+      limit: "it has read 2000 lines",
+      body: { form: { errors: unreadable(2000, [...Array(1999).fill(" "), "Bad"]) } },
+      reason: "Bad",
+    },
+    {
+      label: "form errors that Boolean query errors replace",
+      limit: "it has read 2000 lines",
+      body: {
+        boolean_errors: [{ message: "Bad" }],
+        form: {
+          children: {
+            query: {
+              children: { query_string: { errors: unreadable(1999, Array(1999).fill(0)) } },
+            },
+          },
+        },
+      },
+      reason: "Bad",
+    },
+    {
+      label: "form fields",
+      limit: "it has visited 100,000 fields",
+      body: {
+        form: {
+          children: unreadable("last", {
+            ...Object.fromEntries(Array.from({ length: 99_999 }, (_, i) => [`f${i}`, {}])),
+            penultimate: { errors: ["Bad"] },
+          }),
+        },
+      },
+      reason: "penultimate: Bad",
+    },
+    {
+      label: "an array of form fields",
+      limit: "it has visited 100,000 fields",
+      body: {
+        form: {
+          children: new Proxy(
+            unreadable(100_000, [
+              ...Array.from({ length: 99_999 }, () => ({})),
+              { errors: ["Bad"] },
+            ]),
+            {
+              get: (target, property) =>
+                property === "length" ? 2 ** 32 : Reflect.get(target, property),
+              ownKeys() {
+                throw new Error("listed every index");
+              },
+            }
+          ),
+        },
+      },
+      reason: "99999: Bad",
+    },
+  ])("should stop reading $label once $limit", ({ body, reason }) => {
     expect(errorReason(body)).toBe(reason);
   });
 
   const message = "x".repeat(197);
+  const fieldErrors = (errors: string[]) => (name: string) => ({
+    form: { children: { [name]: { errors } } },
+  });
 
   it.each([
     {
-      label: "15 MiB of spaces over many errors",
-      name: " ".repeat(15 * 1024 * 1024),
-      errors: Array(20).fill(message),
+      label: "a field name of 15 MiB of spaces over many errors",
+      text: " ".repeat(15 * 1024 * 1024),
+      body: fieldErrors(Array(20).fill(message)),
       reason: `${`: ${message}\n`.repeat(10)}… [truncated]`,
     },
     {
-      label: "a long run of spaces before its text",
-      name: `${" ".repeat(2002)}${"x ".repeat(50_000)}`,
-      errors: ["Bad"],
+      label: "a field name with a long run of spaces before its text",
+      text: `${" ".repeat(2002)}${"x ".repeat(50_000)}`,
+      body: fieldErrors(["Bad"]),
       reason: `${"x ".repeat(1000)}… [truncated]`,
     },
     {
-      label: "a leading space and an emoji at the cap",
-      name: ` ${"x".repeat(1999)}😀${"y".repeat(100_000)}`,
-      errors: ["Bad"],
+      label: "a field name with a leading space and an emoji at the cap",
+      text: ` ${"x".repeat(1999)}\u{1f600}${"y".repeat(100_000)}`,
+      body: fieldErrors(["Bad"]),
       reason: `${"x".repeat(1999)}… [truncated]`,
     },
+    {
+      label: "a message of 100,000 runs of spaces with a space at each end of the cap",
+      text: ` ${"x".repeat(2000)} ${"x ".repeat(100_000)}`,
+      body: (text: string) => ({ message: text }),
+      reason: `${"x".repeat(2000)}… [truncated]`,
+    },
   ])(
-    "should give the reason of a field name of $label without cleaning all of it",
-    ({ name, errors, reason: expected }) => {
-      const body = { form: { children: { [name]: { errors } } } };
-      const replace = vi.spyOn(RegExp.prototype, Symbol.replace);
+    "should give the reason of $label without cleaning all of it",
+    ({ text, body, reason: expected }) => {
+      const { work, spy } = spyOnRegExpWork();
       let reason: string | undefined;
-      let cleaned = 0;
       try {
-        reason = errorReason(body);
-        cleaned = replace.mock.calls.reduce((total, [text]) => total + text.length, 0);
+        reason = errorReason(body(text));
       } finally {
-        replace.mockRestore();
+        spy.mockRestore();
       }
 
       expect(reason).toBe(expected);
-      expect(Math.floor(cleaned / name.length)).toBe(0);
+      expect(work.between).toBeLessThan(text.length / 10);
+      expect(work.scanned).toBeLessThan(2 * text.length);
     }
   );
 });
