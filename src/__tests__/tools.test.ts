@@ -1840,6 +1840,25 @@ describe("MCP server", () => {
           ],
         },
       },
+      {
+        name: "an alert that monitors 100 pages or more of a network",
+        alert: {
+          ...basicAlert,
+          monitored_facebook_pages: Array(100_000).fill(1),
+          monitored_twitter_accounts: Array(100).fill({ name: "Example Corp" }),
+          monitored_instagram_accounts: [...Array(100).fill(1), { name: "examplecorp" }],
+        },
+        expected: {
+          ...basicAlertSettings,
+          monitored_pages: [
+            ...Array(100).fill("facebook: page without name or URL"),
+            "facebook: and 99900 more",
+            ...Array(100).fill("twitter: Example Corp"),
+            ...Array(100).fill("instagram: page without name or URL"),
+            "instagram: and 1 more",
+          ],
+        },
+      },
     ])(
       "should return the query and settings of $name without shares or permissions",
       async ({ alert, expected }) => {
