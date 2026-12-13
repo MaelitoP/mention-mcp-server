@@ -101,13 +101,13 @@ Ask "Which Mention alerts do I have?". The assistant calls `list_alerts` to answ
 | `get_account` | No | Get the account's groups and plan limits, and the language, source and country codes alerts accept |
 | `list_alerts` | No | List alerts as compact records with a one-line query summary, and a cursor when more remain |
 | `get_alert` | No | Get an alert's query and settings, named as `update_alert`'s parameters, and the social pages it monitors |
-| `create_alert` | Yes | Create an alert from keywords or a Boolean query and return it as `get_alert` does |
-| `update_alert` | Yes | Change an alert's name, description, color, keywords or query, languages, countries, sources or blocked sites, and return it as `get_alert` does |
+| `create_alert` | Yes | Create an alert from keywords or a Boolean query and return it as `get_alert` does; with `dry_run`, check it without creating it |
+| `update_alert` | Yes | Change an alert's name, description, color, keywords or query, languages, countries, sources or blocked sites, and return it as `get_alert` does; with `dry_run`, return the alert as the update would leave it without saving it |
 | `set_alert_paused` | Yes | Pause or resume monitoring for an alert |
 | `search_mentions` | No | Search an alert's mentions by date, tone, source, country, folder, tag or search query, returned as compact records with a next-page token |
 | `get_alert_stats` | No | Get mention, tone, reach, country and influencer statistics per day, week or month for alerts, over the last 7 days by default |
 
-With `MENTION_READ_ONLY=true`, the three tools that change data are not registered.
+With `MENTION_READ_ONLY=true`, the three tools that change data are not registered, so their dry runs are not available either.
 
 The server also has one prompt, `weekly-brand-report`. It takes `alerts`, the names or ids of the alerts separated by commas, and an optional `period`, the 7 days ending today by default, and asks the model for a report on mentions per day, tone, sources and the mentions with the highest reach.
 
@@ -130,6 +130,7 @@ The server also has one prompt, `weekly-brand-report`. It takes `alerts`, the na
 - `search_mentions` sorted by anything but `published_at` pages through the first 1000 mentions only. Narrow the search with `from` and `to` to reach the others.
 - The Mention API answers a malformed `q` of `search_mentions`, such as one with empty parentheses or an `AND` or `OR` at either end, with no mentions instead of an error. `search_mentions` says so when a search with `q` finds no mention, and rejects a `q` or `tag` of whitespace only. `q` accepts the fields `language:`, `country:`, `tone:`, `published_at:`, `tags:`, `source:`, `source_name:`, `title:`, `body:` and `url:`; the `create_alert` selectors `lang:`, `source_country:`, `source_username:`, `influence:`, `twitter_followers:` and `has:` do not apply to `q` and match no mention.
 - In `get_alert_stats`, the interval that contains today counts only the mentions found so far, and neither `from` nor `to` can be after today.
+- A `create_alert` dry run returns the errors of an alert that has some, such as a Boolean query error, with its line and column when the API gives them, but the Mention API answers an alert without errors with HTTP 500 instead of the alert as it would be created. Nothing is created either way, and the error says so.
 - `update_alert` cannot change an alert's query type, basic or advanced, its monitored website or the social pages it monitors.
 - No tool deletes an alert or changes a mention, such as its tags, folder or read state.
 

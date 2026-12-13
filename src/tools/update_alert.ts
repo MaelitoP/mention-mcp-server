@@ -18,6 +18,24 @@ function updatedButUnreadableMessage(reason: string) {
   return `${reason}\nThe API accepted the update, so it was probably saved, but the updated alert could not be read; get_alert may fail on it too. Do not repeat this update.`;
 }
 
+async function dryRun(
+  apiClient: MentionApiClient,
+  endpoint: string,
+  { body, alertId, signal }: { body: string; alertId: string; signal: AbortSignal }
+): Promise<Alert> {
+  const dryRunEndpoint = `${endpoint}?validate_only=true`;
+  const response = await apiClient.makeRequest(dryRunEndpoint, { method: "PUT", body, signal });
+  try {
+    return parseRequestedAlert(response, { alertId, endpoint: dryRunEndpoint });
+  } catch (error) {
+    const reason = messageInsteadOfAlert(response);
+    if (reason === undefined) {
+      throw error;
+    }
+    throw new Error(reason, { cause: error });
+  }
+}
+
 export function registerUpdateAlertTool(server: McpServer, apiClient: MentionApiClient) {
   server.registerTool(
     "update_alert",
@@ -40,6 +58,7 @@ export function registerUpdateAlertTool(server: McpServer, apiClient: MentionApi
         required_keywords,
         excluded_keywords,
         query_string,
+        dry_run,
         ...updateData
       },
       ctx
@@ -68,11 +87,26 @@ export function registerUpdateAlertTool(server: McpServer, apiClient: MentionApi
       }
 
       const endpoint = apiPath`/accounts/${accountId}/alerts/${alert_id}`;
+      const body = JSON.stringify(requestBody);
+
+      if (dry_run) {
+        const alert = await dryRun(apiClient, endpoint, {
+          body,
+          alertId: alert_id,
+          signal: ctx.mcpReq.signal,
+        });
+        logInfo("Alert update dry run", { accountId, alertId: alert_id });
+        return textResult(
+          "Dry run: nothing was saved. This is the alert as update_alert would leave it.",
+          JSON.stringify(alertSettings(alert))
+        );
+      }
+
       let response: unknown;
       try {
         response = await apiClient.makeRequest(endpoint, {
           method: "PUT",
-          body: JSON.stringify(requestBody),
+          body,
           signal: ctx.mcpReq.signal,
         });
       } catch (error) {

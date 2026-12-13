@@ -97,7 +97,7 @@ describe("Schema Validation", () => {
 
     it("should accept any source code", () => {
       const valid = { alert_id: "2000123", sources: ["instagram"] };
-      expect(UpdateAlertArgsSchema.parse(valid)).toEqual(valid);
+      expect(UpdateAlertArgsSchema.parse(valid)).toEqual({ ...valid, dry_run: false });
     });
   });
 
