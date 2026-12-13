@@ -100,6 +100,9 @@ const MAX_ERROR_TEXT_LENGTH = 2000;
 const MAX_ERROR_BODY_BYTES = 1024 * 1024;
 const MAX_RESPONSE_BODY_BYTES = 16 * 1024 * 1024;
 const MAX_FORM_DEPTH = 32;
+const MAX_FORM_FIELDS = 100_000;
+// Twice the lines a full reason can show, a character and a line break each, to leave room for blank errors and those Boolean query errors replace.
+const MAX_REASON_LINES = MAX_ERROR_TEXT_LENGTH;
 
 function capped(text: string): string {
   if (text.length <= MAX_ERROR_TEXT_LENGTH) {
@@ -138,25 +141,37 @@ function asText(value: unknown): string {
   return typeof value === "string" ? value : jsonText(value);
 }
 
-function* formErrors(
-  node: unknown,
-  path = "",
-  depth = 0
-): Generator<{ path: string; message: string }> {
-  if (!isRecord(node) || depth > MAX_FORM_DEPTH) {
-    return;
-  }
-  const errors: unknown[] = Array.isArray(node.errors) ? node.errors : [];
-  for (const message of errors) {
-    yield { path, message: asText(message) };
-  }
-  if (isRecord(node.children)) {
-    for (const [name, child] of Object.entries(node.children)) {
-      // Two past the cap, since the reason can lose one character to its trim and one to a UTF-16 pair this cut splits.
-      const segment = singleSpacedPrefix(name, MAX_ERROR_TEXT_LENGTH + 2);
-      yield* formErrors(child, path ? `${path}.${segment}` : segment, depth + 1);
+function* formErrors(form: unknown): Generator<{ path: string; message: unknown }> {
+  let fieldsLeft = MAX_FORM_FIELDS;
+  function* walk(
+    node: unknown,
+    path: string,
+    depth: number
+  ): Generator<{ path: string; message: unknown }> {
+    if (!isRecord(node) || depth > MAX_FORM_DEPTH) {
+      return;
+    }
+    const errors: unknown[] = Array.isArray(node.errors) ? node.errors : [];
+    for (const message of errors) {
+      yield { path, message };
+    }
+    const children = node.children;
+    if (isRecord(children)) {
+      const names = Array.isArray(children)
+        ? Array.from({ length: Math.min(children.length, fieldsLeft) }, (_, index) => String(index))
+        : Object.keys(children);
+      for (const name of names) {
+        if (fieldsLeft === 0) {
+          return;
+        }
+        fieldsLeft -= 1;
+        // Two past the cap, since the reason can lose one character to its trim and one to a UTF-16 pair this cut splits.
+        const segment = singleSpacedPrefix(name, MAX_ERROR_TEXT_LENGTH + 2);
+        yield* walk(children[name], path ? `${path}.${segment}` : segment, depth + 1);
+      }
     }
   }
+  yield* walk(form, "", 0);
 }
 
 function formatBooleanError(error: unknown): string {
@@ -185,14 +200,23 @@ function* reasonLines(body: unknown): Generator<string> {
   }
   const booleanErrors: unknown[] = Array.isArray(body.boolean_errors) ? body.boolean_errors : [];
   let hasErrorLines = false;
+  let linesLeft = MAX_REASON_LINES;
   for (const error of booleanErrors) {
     hasErrorLines = true;
     yield formatBooleanError(error);
+    linesLeft -= 1;
+    if (linesLeft === 0) {
+      return;
+    }
   }
   for (const { path, message } of formErrors(body.form)) {
     if (booleanErrors.length === 0 || path !== "query.query_string") {
       hasErrorLines = true;
-      yield path ? `${path}: ${message}` : message;
+      yield path ? `${path}: ${asText(message)}` : asText(message);
+    }
+    linesLeft -= 1;
+    if (linesLeft === 0) {
+      return;
     }
   }
   if (hasErrorLines) {
@@ -209,10 +233,11 @@ function* reasonLines(body: unknown): Generator<string> {
   }
 }
 
-const SINGLE_SPACED_RUNS = /[\s\p{Cc}\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}]+/gu;
+// In a two-byte string, as a character above U+00FF makes one, V8 keeps a backtrack entry per code point of a run and throws a RangeError past about 8.4 million: a longer run comes in several matches.
+const SINGLE_SPACED_RUNS = /[\s\p{Cc}\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}]{1,65536}/gu;
 
 function singleSpaced(text: string): string {
-  return text.replace(SINGLE_SPACED_RUNS, " ");
+  return text.replace(SINGLE_SPACED_RUNS, " ").replace(/ {2,}/g, " ");
 }
 
 function singleSpacedPrefix(text: string, length: number): string {
@@ -222,7 +247,9 @@ function singleSpacedPrefix(text: string, length: number): string {
     if (prefix.length + run.index - end >= length) {
       break;
     }
-    prefix += `${text.slice(end, run.index)} `;
+    if (run.index !== end || end === 0) {
+      prefix += `${text.slice(end, run.index)} `;
+    }
     end = run.index + run[0].length;
   }
   return prefix + text.slice(end, end + length - prefix.length);
@@ -231,7 +258,8 @@ function singleSpacedPrefix(text: string, length: number): string {
 export function errorReason(body: unknown): string | undefined {
   let reason = "";
   for (const line of reasonLines(body)) {
-    const oneLine = singleSpaced(line).trim();
+    // Three past the cap, since the trim can take a space from each end and the reason must still be over the cap.
+    const oneLine = singleSpacedPrefix(line, MAX_ERROR_TEXT_LENGTH + 3).trim();
     if (oneLine !== "") {
       reason = reason ? `${reason}\n${oneLine}` : oneLine;
     }
@@ -388,7 +416,7 @@ export class MentionApiClient {
         throw new MentionApiError(
           reason
             ? `Mention API Error (HTTP ${response.status}): ${reason}`
-            : `${statusLine} - ${capped(singleSpaced(jsonText(rawErrorData)))}`,
+            : `${statusLine} - ${capped(singleSpacedPrefix(jsonText(rawErrorData), MAX_ERROR_TEXT_LENGTH + 1))}`,
           { status: response.status }
         );
       }
