@@ -415,6 +415,61 @@ export const SetAlertPausedArgsSchema = z.object({
   paused: z.boolean().describe("true pauses the alert, false resumes it"),
 });
 
+const MentionIdSchema = z
+  .string()
+  .regex(ALERT_ID_PATTERN, `Expected a mention id: ${ALERT_ID_RULE}`);
+
+const ToneSchema = z.number().int().min(-1).max(1);
+
+const MentionFolderSchema = z.enum(["inbox", "archive", "spam", "trash"]);
+
+export const UpdateMentionsArgsSchema = z
+  .object({
+    alert_id: AlertIdStringSchema.describe(
+      "The alert the mentions belong to: an alert id from list_alerts"
+    ),
+    mention_ids: z
+      .array(MentionIdSchema)
+      .min(1)
+      .max(50)
+      .refine((ids) => new Set(ids).size === ids.length, "Expected each mention id once")
+      .describe(
+        "The mentions to update, at most 50, each once: mention ids from search_mentions. They are updated in this order."
+      ),
+    read: z.boolean().optional().describe("true marks the mentions read, false unread"),
+    favorite: z
+      .boolean()
+      .optional()
+      .describe(
+        "true marks the mentions favorite, which also marks them read; false removes them from the favorites"
+      ),
+    folder: MentionFolderSchema.optional().describe("Moves the mentions to this folder"),
+    tone: ToneSchema.optional().describe(
+      "Sets the tone of the mentions: -1 negative, 0 neutral, 1 positive"
+    ),
+    tags: z
+      .array(z.string())
+      .max(100)
+      .optional()
+      .describe(
+        "Names of the alert's tags, as search_mentions lists them in a mention's tags. Replaces the tags of every mention in mention_ids with these; [] removes them all. A name the alert has no tag for fails the call before any mention changes: the Mention API gives a mention only tags its alert already has."
+      ),
+  })
+  .refine(
+    ({ alert_id, mention_ids, ...fields }) =>
+      Object.values(fields).some((value) => value !== undefined),
+    "Pass at least one of read, favorite, folder, tone or tags"
+  );
+
+export const AlertTagsResponseSchema = z.object({
+  tags: z.array(
+    z.object({
+      id: z.union([z.string().regex(ALERT_ID_PATTERN), z.number().int().nonnegative()]),
+      name: z.string(),
+    })
+  ),
+});
+
 export const WeeklyBrandReportPromptArgsSchema = z.object({
   alerts: z
     .string()
@@ -493,7 +548,7 @@ export const SearchMentionsArgsSchema = z
       "Last day to include (2026-11-30, until 24:00 UTC), or a date-time with Z or an offset, with optional fractional seconds of up to 3 digits, before which mentions were published"
     ),
     tone: z
-      .array(z.number().int().min(-1).max(1))
+      .array(ToneSchema)
       .optional()
       .describe(
         "Only mentions with one of these tones: -1 negative, 0 neutral, 1 positive. Cannot be combined with unread, favorite, q, tag, or folder spam or trash; with q or tag, add tone:negative, tone:neutral or tone:positive to q instead."
@@ -507,12 +562,9 @@ export const SearchMentionsArgsSchema = z
       .describe(
         "Only mentions from these countries: codes from get_account's countries (two capital letters, such as US or FR)"
       ),
-    folder: z
-      .enum(["inbox", "archive", "spam", "trash"])
-      .optional()
-      .describe(
-        "Only mentions in this folder. spam and trash cannot be combined with favorite or tone."
-      ),
+    folder: MentionFolderSchema.optional().describe(
+      "Only mentions in this folder. spam and trash cannot be combined with favorite or tone."
+    ),
     unread: z
       .boolean()
       .optional()
@@ -702,7 +754,7 @@ export const GetAlertStatsArgsSchema = z
         "true returns statistics on favorite mentions only. false or leaving it out covers every mention."
       ),
     tones: z
-      .array(z.number().int().min(-1).max(1))
+      .array(ToneSchema)
       .optional()
       .describe("Filter stats by tone: -1 (negative), 0 (neutral), 1 (positive)"),
     languages: z
