@@ -31,6 +31,8 @@ const MONITORED_PAGE_FIELDS = [
   ["linkedin", "monitored_linkedin_pages"],
 ] as const;
 
+export const MAX_LISTED_PAGES_PER_NETWORK = 100;
+
 function queryFields(query: Alert["query"]): QueryFields {
   if (query.query_string) {
     return { query_string: query.query_string };
@@ -49,12 +51,15 @@ function queryFields(query: Alert["query"]): QueryFields {
 }
 
 function monitoredPages(alert: Alert): string[] | undefined {
-  const pages = MONITORED_PAGE_FIELDS.flatMap(([network, field]) =>
-    (alert[field] ?? []).map((page) => {
+  const pages = MONITORED_PAGE_FIELDS.flatMap(([network, field]) => {
+    const networkPages = alert[field] ?? [];
+    const entries = networkPages.slice(0, MAX_LISTED_PAGES_PER_NETWORK).map((page) => {
       const entry = `${network}: ${page.name || page.url || "page without name or URL"}`;
       return page.valid === false ? `${entry} (Mention marks this page as not valid)` : entry;
-    })
-  );
+    });
+    const others = networkPages.length - entries.length;
+    return others > 0 ? [...entries, `${network}: and ${others} more`] : entries;
+  });
   return pages.length ? pages : undefined;
 }
 
